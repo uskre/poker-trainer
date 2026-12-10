@@ -16,3 +16,4 @@ python3 summary.py new
 改了 `index.html` 之后先跑 `sh build.sh` 重建 `work/engine.js`。对照旧版本：`git show HEAD:index.html > work/old.html && HTML=work/old.html ENG=old sh build.sh`，然后 `ENG=old TAG=old python3 run_post.py ...`。一块牌面的翻牌解算约 4 分钟、占 3.7 GB 内存，结果会缓存在 `work/`，之后只重跑引擎部分。
 
 场景测试（直接调用页面函数构造局面，随机数固定种子）：`sh sbuild.sh` 生成 `work/s_new.js`，再用 `jsc` 跑，模式和牌写在 cfg 文件里，见 `harness_s.js` 末尾。对照旧版本时用 `HTML=work/head.html ENG=s_old sh sbuild.sh`。
+场景测试 T1–T9：`sh tbuild.sh` 生成 `work/t_new.js`，cfg 里给 BENCH_IN（牌）和 BENCH_OUT。

@@ -8,7 +8,8 @@ const nameOf = cb => cb.map(c => RK[rankOf(c)] + 'shdc'[suitOf(c)]).join('');
 S.cfg = { sb: 1, bb: 2, stack: 200, bonus: false }; S.stats = { h: 0, v: 0, p: 0 };
 function table(types, me) { S.table = { seats: types.map(t => typeof t === 'string' ? { t } : t), btn: 0, me }; }
 // play a round: answers are given in the order the round asks for them
-function round(st, answers) { for (const a of answers) rsApply(st, rsNext(st), a); return st; }
+// an answer {a, sh} carries the all-in toggle
+function round(st, answers) { for (const a of answers) typeof a === 'object' ? rsApply(st, rsNext(st), a.a, a.sh) : rsApply(st, rsNext(st), a); return st; }
 // a hand: preflop answers, then each street's board cards and answers; the last street stops when it is your turn
 function hand(hole, pre, streets) {
   const st0 = round(preRound(200), pre), hist = [st0];
@@ -19,7 +20,7 @@ function hand(hole, pre, streets) {
 }
 const ctxOf = st => ({ opps: st.live.length - 1, pot: potOf(st), call: Math.min(st.max - myIn(st), st.cap - myIn(st)), stack: st.cap - myIn(st) });
 async function advise1(n) { seed(n); const a = await postflop(ctxOf(L.rs)); return { act: a.act, amt: a.amt, eq: +a.eq.toFixed(1), need: a.need == null ? null : +a.need.toFixed(1), why: a.why }; }
-async function helper(n) { seed(n); await bluffHelp('bluff'); const a = L.log.at(-1); return { act: a.act, amt: a.amt, why: a.why, extra: a.extra }; }
+async function helper(n, mode = 'bluff') { seed(n); await bluffHelp(mode); const a = L.log.at(-1); return { act: a.act, amt: a.amt, why: a.why, extra: a.extra }; }
 // scenario setups; hole cards are filled in later
 const SC = {
   // river heads-up: BTN opens, you call in the big blind, flop check-bet-call, turn checks through, river check and BTN bets 2/3 pot
