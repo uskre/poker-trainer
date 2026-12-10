@@ -3,19 +3,19 @@ import os
 BOARDS={'K72':('Ks 7h 2d','4c','9s'),'986':('9h 8h 6c','2s','Kd'),'QJ4':('Qs Js 4h','Ts','3d'),'A83':('Ac 8d 3h','Kd','2s'),'559':('5s 5d 9c','Jh','2h'),'J85':('Jd 8c 5d','2c','Qs'),'KQ6':('Kh Qh 6h','3c','9s'),'T44':('Ts 4c 4h','Ah','7d')}
 FULL={1:([0.33,0.66],[3.0],1,3),2:([0.33,0.66],[3.0],1,3)}
 NODES=['-','x','x b33','x b66']
-def line_bet(pot0, amt): return {'rz':[0],'vol':[0,2],'bets':{'0':amt,'2':amt},'pot0':pot0,'seen':[2,0,2]}
+def line_bet(pot0, amt): return {'rz':[0],'vol':[0,2],'bets':{'0':amt,'2':amt},'pot0':pot0,'seen':[2,0,2],'raiser':0,'max':amt}
 def cur_line(path, q):
   # actions this street before the node: '-' none, 'x' BB checked, 'x bNN' BTN bet
   a0,a1=q['add']; pot0=q['pot']-a0-a1
-  if path=='-': return {'rz':[],'vol':[],'bets':{},'pot0':pot0,'seen':[]}
-  if path=='x': return {'rz':[],'vol':[],'bets':{'2':0},'pot0':pot0,'seen':[2]}
-  return {'rz':[0],'vol':[0],'bets':{'2':0,'0':a1},'pot0':pot0,'seen':[2,0]}
+  if path=='-': return {'rz':[],'vol':[],'bets':{},'pot0':pot0,'seen':[],'max':0}
+  if path=='x': return {'rz':[],'vol':[],'bets':{'2':0},'pot0':pot0,'seen':[2],'max':0}
+  return {'rz':[0],'vol':[0],'bets':{'2':0,'0':a1},'pot0':pot0,'seen':[2,0],'raiser':0,'max':a1}
 def bench(tag, solf, prev, stack0, board_name, street):
   Q=load(solf); res={}
   allq=[]; meta=[]
   for path in NODES:
     qs,hs,call=node_queries(Q[path],prev,cur_line(path,Q[path]),stack0); allq+=qs; meta.append((path,hs,call,len(qs)))
-  r=run_engine(allq,tag); i=0
+  r=run_engine(allq,os.environ.get('TAG','x')+'_'+tag); i=0
   for path,hs,call,n in meta:
     res[path]=score(Q[path],hs,r[i:i+n],call); i+=n
     print('%s %s %-6s 少赚 %.2f bb (%.1f%% 底池)  一致 %.0f%%  引擎 %s  解算器 %s'%(board_name,street,path,res[path]['loss_bb'],res[path]['loss_pct'],res[path]['agree'],res[path]['eng_mix'],res[path]['sol_mix']),flush=True)

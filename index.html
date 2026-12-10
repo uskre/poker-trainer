@@ -584,11 +584,13 @@ const HERO_SUB = '保守、正常按标准范围；娱乐多玩一些牌；激�
 const heroStyle = () => ({ unk: S.style || 'fun', station: 'fun' })[T().seats[T().me]?.t] ?? T().seats[T().me]?.t ?? 'fun';
 const STYLE_F = { tight: 1, normal: 1, fun: 1.35, aggro: 1.8 };
 const TARGET = { tight: [15, 20], normal: [20, 26], fun: [28, 35], aggro: [35, 45] }; // entering frequency, % of hands
-// a profile left as "unknown" is guessed from the recorded entering and raising frequency once there are 15 hands
+// a recorded frequency is shrunk toward a typical player (enters 24%, raises 14%) with the weight of PRIOR hands: 15 hands alone leave about 12 points of error
+const PRIOR = 10;
+// a profile left as "unknown" is guessed from the shrunk entering and raising frequency once there are 15 hands
 function seatType(i) {
   const s = T().seats[i];
   if (!s || s.t !== 'unk' || (s.h || 0) < 15) return s?.t ?? 'unk';
-  const v = (s.v || 0) / s.h, r = (s.p || 0) / s.h;
+  const v = (PRIOR * .24 + (s.v || 0)) / (PRIOR + s.h), r = (PRIOR * .14 + (s.p || 0)) / (PRIOR + s.h);
   return v >= .4 && r < .12 ? 'station' : r >= .18 ? 'aggro' : v >= .3 ? 'fun' : v <= .16 ? 'tight' : 'normal';
 }
 const PRE = n => ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'].slice(8 - n); // preflop order of action
@@ -863,11 +865,18 @@ function actOf(h, i) {
   return k < 0 ? (h.vol.includes(i) ? 'call' : 'check') : k === 0 ? 'bet' : k === 1 ? 'raise' : 'reraise';
 }
 const PRE_ACT = { check: ['过牌', 60], call: ['跟注', 35], bet: ['加注', 18], raise: ['3bet', 7], reraise: ['4bet', 4] };
-// how wide a player's preflop range is: from his record once there are 15 hands, otherwise from his profile
+// how wide a player's preflop range is, as a multiple of the base share: his marked profile is a prior worth PRIOR hands, blended with his recorded frequencies
 const PRE_MULT = { call: { aggro: 1.2, fun: 1.4, station: 1.6, tight: .7 }, raise: { aggro: 1.7, fun: 1.2, station: .7, tight: .6 } };
+function preMult(i, act) {
+  const s = T().seats[i], m0 = PRE_MULT[act === 'call' ? 'call' : 'raise'][s.t] ?? 1, h = s.h || 0;
+  if (!h) return [m0, m0 !== 1 ? `按${TNAME[s.t]}形象` : '', TNAME[s.t]];
+  const v = (s.v || 0) / h * 100, r = (s.p || 0) / h * 100, mo = (act === 'call' ? v : act === 'bet' ? r : act === 'raise' ? r * .35 : r * .2) / PRE_ACT[act][1];
+  return [(PRIOR * m0 + h * mo) / (PRIOR + h), `按形象和他 ${h} 手的入池记录`, `形象和他 ${h} 手的入池记录`];
+}
 function startPct(i, act) {
   const s = T().seats[i], base = PRE_ACT[act][1];
   if (act === 'check') return [base, ''];
+  if (i !== T().me) { const [m, why] = preMult(i, act); return [Math.round(clamp(base * m, act === 'call' ? 10 : 2, 85)), why]; }
   if ((s.h || 0) >= 15) {
     const v = (s.v || 0) / s.h * 100, r = (s.p || 0) / s.h * 100;
     return [Math.round(clamp(act === 'call' ? v : act === 'bet' ? r : act === 'raise' ? r * .35 : r * .2, act === 'call' ? 10 : 2, 85)), `按他 ${s.h} 手的入池记录`];
@@ -907,13 +916,13 @@ function narrow(list, boards, keep, bluff) {
 }
 // a player's preflop range: the chart range for his seat and action when he plays a standard game, otherwise the top share of hands for his action
 function startSet(i, a) {
-  const [x, why] = startPct(i, a), pos = posName(i), s = T().seats[i];
-  const base = (s.h || 0) >= 15 ? null : a === 'bet' && RSET[pos] ? [RSET[pos], `${pos} 开池范围`] : a === 'call' && pos === 'BB' ? [minus(R(VS.bbCall), R(VS.bb3)), '大盲跟注范围'] : null;
+  const [x, why] = startPct(i, a), pos = posName(i), s = T().seats[i], me = i === T().me;
+  const base = me && (s.h || 0) >= 15 ? null : a === 'bet' && RSET[pos] ? [RSET[pos], `${pos} 开池范围`] : a === 'call' && pos === 'BB' ? [minus(R(VS.bbCall), R(VS.bb3)), '大盲跟注范围'] : null;
   if (!base) return [topPct(x), `前 ${x}%${why ? '，' + why : ''}`];
-  const t = seatType(i), m = i === T().me ? STYLE_F[heroStyle()] : PRE_MULT[a === 'call' ? 'call' : 'raise'][t] ?? 1, n = setCombos(base[0]) / 1326 * 100;
+  const t = seatType(i), pm = me ? null : preMult(i, a), m = me ? STYLE_F[heroStyle()] : pm[0], n = setCombos(base[0]) / 1326 * 100;
   if (Math.abs(m - 1) < .02) return [base[0], `${base[1]}，约前 ${n.toFixed(0)}%`];
   const t2 = clamp(n * m, 2, 85), set = m > 1 ? union(base[0], topPct(t2)) : new Set([...base[0]].filter(k => topPct(t2).has(k)));
-  return [set, `${base[1]}按${TNAME[t] ?? '你的风格'}${m > 1 ? '放宽' : '收紧'}，约前 ${(setCombos(set) / 1326 * 100).toFixed(0)}%`];
+  return [set, `${base[1]}按${me ? TNAME[t] ?? '你的风格' : pm[2]}${m > 1 ? '放宽' : '收紧'}，约前 ${(setCombos(set) / 1326 * 100).toFixed(0)}%`];
 }
 // bet size of player i on a street, as a share of the pot before his bet
 const betSize = (h, i) => h.pot0 > 0 ? (h.bets?.[i] || 0) / h.pot0 : .5;
@@ -1033,12 +1042,24 @@ async function postflop(c) {
       why.push(`${L.street === 1 ? '翻前' : '上一条街'}是${posName(agg)}主动${L.street === 1 ? '加注' : '下注或加注'}，你先行动，按解算器的打法先过牌给他，几乎不主动领打。牌强就等他下注后再加注，牌弱就看他过牌免费发牌。`);
       return out('过牌', null, 'check');
     }
-    if (!more && n === 1 && !b2) {
-      // a value bet has to beat the hands that call it: about the strongest 60% of his range against a 2/3-pot bet
-      const Ec = E >= 50 ? await equityX(hero, [board], [narrow(R[0].list, [board], .6, 0)], 6000) : 0;
-      if (rk >= .55 && Ec >= 55) { why.push(`河牌拿着自己范围里靠前的牌，对他会跟注的那部分牌（他范围里最强的约 60%）胜率仍有 ${Ec.toFixed(0)}%，下底池 2/3 拿价值。`); return bet(pot * 2 / 3); }
-      if (rk <= .12) { why.push('河牌拿着自己范围里最弱的一批牌，过牌摊牌几乎赢不了。下底池 2/3 诈唬，和价值下注的比例大约 1 比 2.5，对手不能靠全部跟注或全部弃牌占便宜。'); return bet(pot * 2 / 3); }
-      why.push(E >= 50 ? `对他整个范围你领先，但他只会用较强的牌跟注，对这部分牌你的胜率只有 ${Ec.toFixed(0)}%，下注拿不到价值，过牌摊牌。` : '河牌这手牌有一点摊牌价值，下注时比你大的牌才跟，过牌摊牌更好。');
+    if (!more && !b2) {
+      // a value bet has to beat the hands that call it: about the strongest 60% of each opponent's range against a 2/3-pot bet
+      // with several opponents this is the heads-up rule applied to each of them, not a solved result
+      let Ec = 0;
+      if (E >= fair) { Ec = 100; for (const r of R) Ec = Math.min(Ec, await equityX(hero, [board], [narrow(r.list, [board], .6, 0)], 6000)); }
+      if (rk >= .55 && Ec >= 55) {
+        why.push(n === 1 ? `河牌拿着自己范围里靠前的牌，对他会跟注的那部分牌（他范围里最强的约 60%）胜率仍有 ${Ec.toFixed(0)}%，下底池 2/3 拿价值。` : `河牌拿着自己范围里靠前的牌，对每个对手会跟注的那部分牌（各自范围里最强的约 60%）都领先，最低的一个也有 ${Ec.toFixed(0)}% 的胜率，下底池 2/3 拿价值。`);
+        return bet(pot * 2 / 3);
+      }
+      if (rk <= .12) {
+        // the same fold estimate as the bluff helper: a bluff has to beat checking down
+        const Bb = Math.min(pot * 2 / 3, stack), W = pot + b27, F = foldRate(bluffCtx(L.rs), texture(board, hero), 2 / 3).f ** n;
+        const ev = F * W - (1 - F) * Bb, checkEv = E / 100 * W;
+        if (ev > Math.max(0, checkEv)) { why.push(`河牌拿着自己范围里最弱的一批牌，过牌摊牌几乎赢不了。估计对手${n > 1 ? '全部' : ''}弃牌 ${pc(F)}，高于 2/3 池诈唬需要的 ${pc(Bb / (W + Bb))}，下底池 2/3 诈唬。`); return bet(pot * 2 / 3); }
+        why.push(`河牌拿着自己范围里最弱的一批牌，但估计对手${n > 1 ? '全部' : ''}弃牌 ${pc(F)}，2/3 池诈唬需要 ${pc(Bb / (W + Bb))}，所以不诈唬，过牌。`);
+        return out('过牌', null, 'check');
+      }
+      why.push(E >= fair ? `对${n === 1 ? '他' : '他们'}整个范围你领先，但${n === 1 ? '他' : '他们'}只会用较强的牌跟注，对这部分牌你的胜率${n === 1 ? '' : '最低'}只有 ${Ec.toFixed(0)}%，下注拿不到价值，过牌摊牌。` : '河牌这手牌有一点摊牌价值，下注时比你大的牌才跟，过牌摊牌更好。');
       return out('过牌', null, 'check');
     }
     if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。被加注时要重新判断，对手加注的范围会强很多。'); return bet(pot * 2 / 3); }
@@ -1049,15 +1070,23 @@ async function postflop(c) {
     return out('过牌', null, 'check');
   }
   // minimum defence: against a bet of B into P, folding more than B / (P + B) of your range lets any bluff profit
-  const mdf = (pot - call) / pot, bettor = opps.find(i => (L.rs.rz || []).at(-1) === i) ?? opps[0];
-  const kx = { tight: .55, station: .7, normal: .8, unk: .8, fun: .9, aggro: 1 }[seatType(bettor)] ?? .8, defend = 1 - mdf * kx;
+  const bettor = opps.find(i => (L.rs.rz || []).at(-1) === i) ?? opps[0];
+  const kx = { tight: .55, station: .7, normal: .8, unk: .8, fun: .9, aggro: 1 }[seatType(bettor)] ?? .8;
+  // players still to answer this bet share the defence: each continues 1 - alpha^(1/m), with alpha = call / pot and m of you facing it
+  const others = opps.filter(i => i !== bettor), inFor = i => L.rs.bets?.[i] || 0;
+  const called = others.filter(i => inFor(i) >= L.rs.max), behind = others.filter(i => inFor(i) < L.rs.max && !(L.rs.allin || []).includes(i));
+  const m = 1 + behind.length, cont = 1 - (call / pot) ** (1 / m), defend = 1 - cont * kx;
+  // calling by minimum defence assumes the bettor bluffs at least as often as in equilibrium (his bluffs are already in E otherwise) and that nobody has called yet
+  const bx = BLUFF_X[seatType(bettor)] ?? 1, mdfOn = bx >= 1 && !called.length;
+  const mdfText = mdfOn ? `按最小防守频率要继续自己范围里最强的约 ${(cont * kx * 100).toFixed(0)}%${kx !== .8 ? `（对${TNAME[seatType(bettor)]}玩家调整过）` : ''}。${m > 1 ? `你后面还有 ${behind.length} 人没行动，防守由 ${m} 人分摊。` : ''}`
+    : called.length ? '这一注已经有人跟了，所以只按胜率决定，不按最小防守频率补跟。' : `下注的是${TNAME[seatType(bettor)]}玩家，这类玩家的诈唬少于均衡，所以只按胜率决定，不按最小防守频率补跟。`;
   // share of equity a hand realizes: out of position on the turn the bettor's range is strong and you face another bet on the river
   // a hand with no pair and no draw realizes much less of its equity than a pair or a draw
   const air = more && strength(hero, board) < S20;
   const real = !more ? 1 : air ? (ip ? .7 : .55) : ip ? .95 : L.street === 1 ? .8 : .72, margin = more ? 0 : 4;
   // raising for value needs a hand near the top of your range; later streets need more, since the bettor's range is stronger there
   const raiseOK = L.street === 1 ? E >= strong && rk >= .9 : L.street === 2 ? E >= 80 && rk >= .93 : E >= 90 && rk >= .95;
-  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。${more ? `后面还有牌，${ip ? '你有位置，胜率大多能兑现' : '你没有位置，胜率只能兑现八成左右'}。` : ''}这注是底池的 ${ch(call / (pot - call) * 100)}%，按最小防守频率要继续自己范围里最强的约 ${(mdf * kx * 100).toFixed(0)}%${kx !== .8 ? `（对${TNAME[seatType(bettor)]}玩家调整过）` : ''}。`);
+  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。${more ? `后面还有牌，${ip ? '你有位置，胜率大多能兑现' : '你没有位置，胜率只能兑现八成左右'}。` : ''}这注是底池的 ${ch(betSize(L.rs, bettor) * 100)}%，${mdfText}`);
   if (luckNow && E < strong) return out('跟注', Math.min(call, stack), 'call');
   if (call >= stack) return E >= need || luckNow ? out('跟注', stack, 'call') : fold();
   if (raiseOK) {
@@ -1065,8 +1094,8 @@ async function postflop(c) {
     return call * 3 >= stack * .4 ? out('全下', stack, 'raise') : out('加注', call * 3, 'raise');
   }
   if (E * real >= need + margin) { why.push(`胜率 ${E.toFixed(1)}%${real < 1 ? `，${air ? '你没成对也没听牌，胜率很难兑现，' : ''}按兑现比例折算约 ${(E * real).toFixed(1)}%` : ''}，够跟注。`); return out('跟注', call, 'call'); }
-  if (rk >= defend) { why.push(`胜率按对手范围估计偏低，但这手牌在你范围里排在前 ${((1 - rk) * 100).toFixed(0)}%，在需要继续的范围里。弃掉它对手的诈唬就稳赚，所以跟注抓诈唬。`); return out('跟注', call, 'call'); }
-  why.push(`对他这样下注的范围你只有 ${E.toFixed(1)}% 的胜率${air ? '，而且没成对也没听牌，后面很难兑现' : ''}，这手牌在你自己的范围里也排在需要继续的部分之外，弃牌。`);
+  if (mdfOn && rk >= defend) { why.push(`胜率按对手范围估计偏低，但这手牌在你范围里排在前 ${((1 - rk) * 100).toFixed(0)}%，在需要继续的范围里。弃掉它对手的诈唬就稳赚，所以跟注抓诈唬。`); return out('跟注', call, 'call'); }
+  why.push(`对他这样下注的范围你只有 ${E.toFixed(1)}% 的胜率${air ? '，而且没成对也没听牌，后面很难兑现' : ''}${mdfOn ? '，这手牌在你自己的范围里也排在需要继续的部分之外' : ''}，弃牌。`);
   return fold();
 }
 
@@ -1305,7 +1334,7 @@ async function advise(st) {
   L.call = call;
   let a;
   if (L.street === 0) a = preflop(preCtx(st));
-  else { showPanel('计算中', '<p>正在模拟 20,000 次发牌…</p>', []); a = await postflop({ opps: st.live.length - 1, pot, call: Math.min(call, stack), stack }); }
+  else { showPanel('计算中', '<p>正在模拟 15,000 次发牌…</p>', []); a = await postflop({ opps: st.live.length - 1, pot, call: Math.min(call, stack), stack }); }
   // chips come in whole small blinds
   if (a.amt != null && a.act !== '全下' && a.act !== '跟注') a.amt = Math.min(stack, Math.max(S.cfg.sb, Math.round(a.amt / S.cfg.sb) * S.cfg.sb));
   a.extra = (a.extra || '') + `<p class="note">这一轮：${st.log.join('，') || '还没人行动'}。</p>` + (L.street === 0 ? `<p class="note">${freqLine()}</p>` : '');
@@ -1397,17 +1426,23 @@ function texture(board, hole) {
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const pc = x => (x * 100).toFixed(0) + '%';
 // everything the helpers need comes from the recorded actions of this hand
+// what the bluff helper knows when nobody has bet yet: pot, who raised preflop, position, the opponents' line and the hardest type to bluff
+function bluffCtx(st) {
+  const me = T().me, opps = st.live.filter(i => i !== me), H = L.hist || [], prev = H.slice(1);
+  const c = { mode: 'bluff', stack: st.cap - myIn(st), opps: opps.length, b27: BON() && is72(L.hole) ? BON().b27 * payers() : 0 };
+  c.pot = potOf(st);
+  c.pfr = H[0]?.raiser === me ? 1 : 0;
+  c.pos = opps.every(i => st.seen?.includes(i)) ? 'ip' : 'oop';
+  c.line = prev.some(h => h.raiser != null && h.raiser !== me && opps.includes(h.raiser)) ? 'agg' : prev.some(h => h.raiser === me && opps.some(i => h.vol.includes(i))) ? 'call' : 'passive';
+  const order = ['station', 'fun', 'aggro', 'unk', 'normal', 'tight'], types = opps.map(seatType);
+  c.type = order.find(t => types.includes(t)) ?? 'unk';
+  return c;
+}
 async function bluffHelp(mode) {
   const st = L.rs, me = T().me, opps = st.live.filter(i => i !== me), H = L.hist || [], prev = H.slice(1), facts = [];
-  const c = { mode, stack: st.cap - myIn(st), opps: opps.length, b27: BON() && is72(L.hole) ? BON().b27 * payers() : 0 };
+  const c = mode === 'bluff' ? bluffCtx(st) : { mode, stack: st.cap - myIn(st), opps: opps.length, b27: BON() && is72(L.hole) ? BON().b27 * payers() : 0 };
   const nm = i => `${posName(i)}（${TNAME[seatType(i)]}${T().seats[i].t === 'unk' && seatType(i) !== 'unk' ? '，按入池记录判断' : ''}）`;
   if (mode === 'bluff') {
-    c.pot = potOf(st);
-    c.pfr = H[0]?.raiser === me ? 1 : 0;
-    c.pos = opps.every(i => st.seen?.includes(i)) ? 'ip' : 'oop';
-    c.line = prev.some(h => h.raiser != null && h.raiser !== me && opps.includes(h.raiser)) ? 'agg' : prev.some(h => h.raiser === me && opps.some(i => h.vol.includes(i))) ? 'call' : 'passive';
-    const order = ['station', 'fun', 'aggro', 'unk', 'normal', 'tight'], types = opps.map(seatType);
-    c.type = order.find(t => types.includes(t)) ?? 'unk';
     facts.push(`${c.pfr ? '你是翻前最后加注的人' : '翻前最后加注的不是你'}；${c.pos === 'ip' ? '对手这条街已经过牌给你' : '你先行动'}；对手前面${{ agg: '主动下注或加注过', call: '跟注过你的下注', passive: '一直没有主动下注' }[c.line]}。对手：${opps.map(nm).join('、')}。`);
   } else {
     const b = st.raiser;
@@ -1428,8 +1463,8 @@ async function bluffHelp(mode) {
   L.adv = advAns(a, st);
   L.log.push(a); saveL(); drawLive(); showAdvice(a);
 }
-function bluffAdvice(c, tx, eq, cat, river) {
-  const P = c.pot, W = P + (c.b27 || 0), why = [], st = STREET[L.street - 1];
+// how often one opponent folds to a bluff of s times the pot: a base by his type, moved by board, line, position and blockers
+function foldRate(c, tx, s) {
   let f0 = { station: .25, fun: .33, aggro: .38, normal: .45, tight: .6, unk: .42 }[c.type];
   const adj = [];
   if (c.pfr && !tx.wet && tx.high) { f0 += .08; adj.push('你是翻前加注者，牌面高张又干燥，对手很难相信你没有大牌'); }
@@ -1440,9 +1475,13 @@ function bluffAdvice(c, tx, eq, cat, river) {
   if (c.pos === 'ip') { f0 += .05; adj.push('对手已经过牌示弱，你又有位置'); }
   if (tx.nutBlock) { f0 += .05; adj.push('你手里有最大同花那张牌，对手拿不到坚果同花'); }
   if (tx.topBlock) { f0 += .03; adj.push('你有一张和牌面最大牌同点的牌，对手拿顶对的组合变少'); }
+  return { f: clamp(f0 + .12 * (s - .66), .05, .9), adj };
+}
+function bluffAdvice(c, tx, eq, cat, river) {
+  const P = c.pot, W = P + (c.b27 || 0), why = [], st = STREET[L.street - 1], adj = foldRate(c, tx, .66).adj;
   const real = river ? 1 : .8, sizes = [[1 / 3, '1/3 池'], [1 / 2, '半池'], [2 / 3, '2/3 池'], [1, '满池'], [1.5, '1.5 倍池']];
   const rows = sizes.map(([s, t]) => {
-    const B = Math.min(P * s, c.stack), f1 = clamp(f0 + .12 * (s - .66), .05, .9), F = f1 ** c.opps;
+    const B = Math.min(P * s, c.stack), f1 = foldRate(c, tx, s).f, F = f1 ** c.opps;
     const ev = F * W + (1 - F) * (river ? -B : (eq * (W + 2 * B) - B) * real);
     return { t, B, need: B / (P + B), F, ev };
   });
