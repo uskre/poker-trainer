@@ -111,14 +111,18 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
 .ob.pc2{background:var(--card);border-color:#d8d4c6;font-family:var(--num);font-weight:700;font-size:28px;line-height:1}
 .ob.pc2 small{display:block;font-size:16px}
 .ob.suit{font-size:44px;min-height:76px}
-.disp{font-family:var(--num);font-weight:700;font-size:46px;line-height:1.3;text-align:right;background:#0a4a2e;border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin-bottom:10px;min-height:64px;font-variant-numeric:tabular-nums}
+.disp{font-family:var(--num);font-weight:700;font-size:30px;line-height:1.3;text-align:right;background:#0a4a2e;border:1px solid var(--line);border-radius:10px;padding:0 12px;margin-bottom:6px;min-height:42px;font-variant-numeric:tabular-nums}
 .disp.pre{color:var(--mute)}
-.kp{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
-.kp button{min-height:58px;border-radius:10px;border:1px solid var(--line);background:#0a4a2e;font-family:var(--num);font-weight:700;font-size:30px}
+.kp{display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.kp button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:#0a4a2e;font-family:var(--num);font-weight:700;font-size:24px}
 .kp .ok{grid-column:1/-1;background:var(--brass);border-color:var(--brass);color:#2a1d00;font-family:inherit;font-size:20px}
 .kp .ok:disabled{opacity:.35}
 .df{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.df .btn{flex:1 1 8em}
 .tbl{position:relative;aspect-ratio:1.45;margin:6px 0 4px}
+.tbl.sm{aspect-ratio:2.3;margin:2px 0}.tbl.sm .seat{min-height:36px;padding:2px;width:clamp(50px,16%,84px);gap:0}.tbl.sm .seat b{font-size:14px}.tbl.sm .ty{font-size:10px;padding:0 4px}.tbl.sm .ord{display:none}
+.actb .ob{min-height:44px}
+.og.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.og.g3 .ob{font-size:16px;padding:6px 2px;min-height:46px}
+.ty-fun{background:#e08a2e;color:#2a1600}
 .felt-oval{position:absolute;inset:17% 13%;border-radius:50%;background:var(--felt2);border:3px solid #0a4a2e;box-shadow:inset 0 0 0 2px var(--line)}
 .seat{position:absolute;transform:translate(-50%,-50%);width:clamp(62px,19%,96px);min-height:56px;padding:5px 2px 4px;border-radius:12px;border:1px solid var(--line);background:#0a4a2e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
 .seat b{font-family:var(--num);font-size:18px}
@@ -129,8 +133,8 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
 .seat.on{outline:3px solid var(--brass);background:#1d6a46}
 .seat.dim{opacity:.38}
 .seat .bt{font-family:var(--num);font-size:12px;color:var(--brass);font-weight:700}
-.actb{margin:4px 0 12px}
-.actlog{font-size:14px;color:var(--mute);margin:0 0 10px}
+.actb{margin:2px 0 6px}
+.actlog{font-size:13px;color:var(--mute);margin:0 0 6px;line-height:1.4}
 .seat:disabled{cursor:default}
 .dealer{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#fff;color:#111;font:700 13px/24px var(--num);text-align:center}
 .og.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -139,7 +143,7 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
 .btn.wide{width:100%;margin-top:10px}
 .livel{display:grid;gap:16px}
 @media(max-width:820px){.live{grid-template-columns:minmax(0,1fr)}.eq{grid-template-columns:minmax(0,1fr);grid-template-areas:"cards" "res" "pick" "opts"}.rgwrap,.od{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:520px){.cd{width:50px;height:72px}.cd .r{font-size:28px}.cd .s{font-size:22px}.row .lab{width:auto;flex-basis:100%}.pc{height:42px;font-size:16px}.pc small{font-size:13px}.gc .x{display:none}.tabs{width:100%}.tabs button{flex:1;padding:0 6px;white-space:nowrap;font-size:15px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(max-width:520px){dialog{padding:10px 12px}#d-title{font-size:19px;margin:0 0 6px}.dh button{min-height:36px}.df{margin-top:8px}.ob.suit{min-height:62px}.cd{width:50px;height:72px}.cd .r{font-size:28px}.cd .s{font-size:22px}.row .lab{width:auto;flex-basis:100%}.pc{height:42px;font-size:16px}.pc small{font-size:13px}.gc .x{display:none}.tabs{width:100%}.tabs button{flex:1;padding:0 6px;white-space:nowrap;font-size:15px}table{font-size:13px}th,td{padding:6px 4px}}
 </style>
 </head>
 <body>
@@ -159,6 +163,7 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
     <div class="btns bigbtns">
       <button class="btn pri" id="l-new">新开一局</button>
       <button class="btn pri" id="l-hand" hidden>下一手</button>
+      <button class="btn" id="l-bomb" hidden>下一手打炸弹</button>
       <button class="btn" id="l-redo" hidden>刷新一局</button>
       <button class="btn" id="l-fold">已经弃牌</button>
       <button class="btn" id="l-next" hidden></button>
@@ -560,9 +565,8 @@ function cardSteps(id, label) {
   ];
 }
 // table map: seats are physical places, numbered clockwise (the order of action); you sit at table.me, the button at table.btn
-const TYPES = [{ v: 'aggro', t: '激进' }, { v: 'tight', t: '保守' }, { v: 'station', t: '跟注站' }, { v: 'normal', t: '正常' }, { v: 'unk', t: '不清楚' }];
+const TYPES = [{ v: 'aggro', t: '激进' }, { v: 'fun', t: '娱乐' }, { v: 'station', t: '跟注站' }, { v: 'normal', t: '正常' }, { v: 'tight', t: '保守' }, { v: 'unk', t: '不清楚' }];
 const TNAME = Object.fromEntries(TYPES.map(o => [o.v, o.t]));
-TNAME.fun = '娱乐';
 // your own style: tight and normal use the standard ranges, fun and aggro enter more pots
 const HERO_TYPES = [{ v: 'tight', t: '保守' }, { v: 'normal', t: '正常' }, { v: 'fun', t: '娱乐' }, { v: 'aggro', t: '激进' }];
 const HERO_SUB = '保守、正常按标准范围；娱乐多玩一些牌；激进大量入池、多加注。';
@@ -574,7 +578,7 @@ function seatType(i) {
   const s = T().seats[i];
   if (!s || s.t !== 'unk' || (s.h || 0) < 15) return s?.t ?? 'unk';
   const v = (s.v || 0) / s.h, r = (s.p || 0) / s.h;
-  return v >= .4 && r < .12 ? 'station' : r >= .18 ? 'aggro' : v <= .16 ? 'tight' : 'normal';
+  return v >= .4 && r < .12 ? 'station' : r >= .18 ? 'aggro' : v >= .3 ? 'fun' : v <= .16 ? 'tight' : 'normal';
 }
 const PRE = n => ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'].slice(8 - n); // preflop order of action
 const T = () => S.table, nSeats = () => S.table.seats.length;
@@ -585,7 +589,7 @@ const myP = () => pIdx(T().me);
 const hb = () => nSeats() - 1 - myP(); // players acting after you preflop
 function seatMap(o = {}) {
   const n = nSeats(), btn = T().btn, me = o.noMe ? -1 : T().me;
-  let h = '<div class="tbl"><div class="felt-oval"></div>';
+  let h = `<div class="tbl ${o.small ? 'sm' : ''}"><div class="felt-oval"></div>`;
   for (let i = 0; i < n; i++) {
     const a = Math.PI / 2 + i * 2 * Math.PI / n, t = T().seats[i].t, mine = i === me;
     const chip = o.bare ? (mine ? '<span class="ty ty-me">你</span>' : '') : `<span class="ty ty-${mine ? 'me' : t}">${mine ? '你·' + TNAME[heroStyle()] : TNAME[t]}</span>`;
@@ -601,13 +605,16 @@ const MAP_TIP = '<p class="note">圆圈里的数字是翻前行动顺序，D 是
 const SETUP_STEPS = [
   { key: 'me', type: 'seats', bare: true, self: true, noMe: true, title: '点你自己的座位', sub: '座位按顺时针编号，顺时针也是行动方向。', can: () => true,
     set: (c, v) => { for (const x of T().seats) if (x.t === 'fun') x.t = 'unk'; T().me = v; T().seats[v].t = S.style || 'fun'; } },
-  { key: 'btn', type: 'seats', bare: true, self: true, title: '庄家（D）坐在哪', sub: '点拿着庄位按钮的人，可以是你自己。', can: () => true, set: (c, v) => { T().btn = v; } },
+  { key: 'btn', type: 'seats', bare: true, self: true, title: '庄家（D）坐在哪', sub: '点拿着庄位按钮的人，可以是你自己。', can: () => true, set: (c, v) => { T().btn = v; T().btn0 = v; T().hands = 0; } },
   { key: 'types', type: 'types', title: '给每个人标形象', sub: '先点座位，再点下面的形象；标完一个会自动跳到下一个。没把握的就留“不清楚”。' }
 ];
 const BOMB = () => 2.5 * S.cfg.bb; // double-board bomb pot: everyone puts in 2.5bb, two boards, flops dealt at once
 const isBomb = c => c.kind === 'bomb';
+// every-orbit rule: the hand where the button comes back to the first hand's dealer is a bomb pot
+const bombDue = () => !!S.cfg.bombr && T().hands > 0 && T().btn === T().btn0;
 const HAND_STEPS = [
-  { key: 'kind', type: 'pick', title: '这一手是', def: () => 'n',
+  { key: 'kind', type: 'pick', title: '这一手是', when: c => !c.force, def: () => bombDue() ? 'bomb' : 'n',
+    sub: () => bombDue() ? '庄位转回了第一手的庄家，按每圈一次的规则这一手打炸弹彩池（已经选好）。不打就点“普通的一手”。' : '',
     opts: () => [{ v: 'n', t: '普通的一手' }, { v: 'bomb', t: `双炸弹彩池：每人 ${ch(BOMB())} 入池，发两套公共牌，直接亮翻牌` }] },
   ...cardSteps('h1', '第一张手牌'), ...cardSteps('h2', '第二张手牌'),
   ...['第一张', '第二张', '第三张'].flatMap((t, i) => cardSteps('x' + (i + 1), '上面牌面的翻牌' + t)).map(s => ({ ...s, when: isBomb })),
@@ -742,10 +749,10 @@ function preflop(c) {
     return fold();
   }
   if (c.act === 'raise') {
-    const late = c.rtype === 'aggro' || (c.rpos === 'late' && c.rtype !== 'tight'), callers = c.before - 1, size = call + posted;
+    const late = c.rtype === 'aggro' || c.rtype === 'fun' || (c.rpos === 'late' && c.rtype !== 'tight'), callers = c.before - 1, size = call + posted;
     const v3 = R(late ? 'TT+ AJs+ KQs AQo+' : 'QQ+ AKs AKo');
     const bl = callers > 0 ? new Set() : sty === 'aggro' ? minus(R('A2s+ K9s+ QTs+ JTs T9s 98s 87s 76s 65s'), v3) : !late ? new Set() : minus(R(sty === 'fun' ? 'A5s A4s A3s KJs QJs' : 'A5s A4s'), v3);
-    why.push(`${c.rname} 位置的玩家加注${callers ? `，另有 ${callers} 人跟注` : ''}。${c.rtype === 'aggro' ? '他是激进玩家，加注范围宽，按宽范围应对。' : c.rtype === 'tight' ? '他是保守玩家，加注范围窄，按紧范围应对。' : `按${late ? '靠后' : '靠前'}位置的加注范围应对。`}`);
+    why.push(`${c.rname} 位置的玩家加注${callers ? `，另有 ${callers} 人跟注` : ''}。${c.rtype === 'aggro' ? '他是激进玩家，加注范围宽，按宽范围应对。' : c.rtype === 'fun' ? '他是娱乐玩家，入池和加注都偏松，按宽范围应对。' : c.rtype === 'tight' ? '他是保守玩家，加注范围窄，按紧范围应对。' : `按${late ? '靠后' : '靠前'}位置的加注范围应对。`}`);
     if (bbs <= 20) {
       why.push(`手里不到 ${ch(20 * bb)} 筹码，面对加注只全下或弃牌，不平跟。`);
       return union(v3, R(bbs <= 12 ? '77+ ATs+ AJo+ KQs' : '99+ AJs+ AQo+')).has(k) ? shove() : fold();
@@ -831,8 +838,20 @@ function actOf(h, i) {
   return k < 0 ? (h.vol.includes(i) ? 'call' : 'check') : k === 0 ? 'bet' : k === 1 ? 'raise' : 'reraise';
 }
 const PRE_ACT = { check: ['过牌', 60], call: ['跟注', 35], bet: ['加注', 18], raise: ['3bet', 7], reraise: ['4bet', 4] };
+// how wide a player's preflop range is: from his record once there are 15 hands, otherwise from his profile
+const PRE_MULT = { call: { aggro: 1.2, fun: 1.4, station: 1.6, tight: .7 }, raise: { aggro: 1.7, fun: 1.2, station: .7, tight: .6 } };
+function startPct(i, act) {
+  const s = T().seats[i], base = PRE_ACT[act][1];
+  if (act === 'check') return [base, ''];
+  if ((s.h || 0) >= 15) {
+    const v = (s.v || 0) / s.h * 100, r = (s.p || 0) / s.h * 100;
+    return [Math.round(clamp(act === 'call' ? v : act === 'bet' ? r : act === 'raise' ? r * .35 : r * .2, act === 'call' ? 10 : 2, 85)), `按他 ${s.h} 手的入池记录`];
+  }
+  const t = seatType(i), m = PRE_MULT[act === 'call' ? 'call' : 'raise'][t] ?? 1;
+  return [Math.round(clamp(base * m, 2, 85)), m !== 1 ? `按${TNAME[t]}形象` : ''];
+}
 const POST_ACT = { check: ['过牌', 1, 0], call: ['跟注', .75, 0], bet: ['下注', .55, .08], raise: ['加注', .25, .05], reraise: ['再加注', .12, .03] }; // [name, strongest share kept, weakest share kept as bluffs]
-const BLUFF_X = { aggro: 2, unk: 1, normal: 1, station: .5, tight: 0 }; // bluff share by opponent type
+const BLUFF_X = { aggro: 2, fun: 1.2, unk: 1, normal: 1, station: .5, tight: 0 }; // bluff share by opponent type
 // hand strength on a board; a flush draw or open-ended straight draw counts like a middle pair before the river
 function strength(cb, bd) {
   const v = eval7(cb.concat(bd));
@@ -855,7 +874,7 @@ function rangeFor(i) {
   const dead = new Set(L.hole.concat(L.board, L.board2 || [])), steps = [];
   let pct = 100;
   if (L.board2) steps.push('炸弹局没挑牌（随机手牌）');
-  else { const [t, x] = PRE_ACT[actOf(streets[0], i)]; pct = x; steps.push(`翻前${t}（前 ${x}%）`); }
+  else { const a = actOf(streets[0], i), [x, why] = startPct(i, a); pct = x; steps.push(`翻前${PRE_ACT[a][0]}（前 ${x}%${why ? '，' + why : ''}）`); }
   let list = [];
   for (const k of topPct(pct)) for (const cb of combosOf(k)) if (!dead.has(cb[0]) && !dead.has(cb[1])) list.push(cb);
   for (let s = 1; s <= L.street; s++) {
@@ -992,7 +1011,7 @@ function drawLive() {
   const live = L && !L.over;
   $('l-map').innerHTML = seatMap({ enabled: () => true, sel: live ? new Set(L.active) : null,
     note: i => { const x = T().seats[i]; return i !== T().me && x.h >= 5 ? `<span class="bt">入池 ${(x.v / x.h * 100 || 0).toFixed(0)}%·${x.h}手</span>` : ''; } });
-  $('l-hand').hidden = !S.cfg2 || live;
+  $('l-hand').hidden = $('l-bomb').hidden = !S.cfg2 || live;
   $('l-redo').hidden = !S.cfg2;
   $('l-maptip').textContent = `点座位可以改形象（包括你自己的风格）。圆圈里的数字是翻前行动顺序，D 是庄位按钮${live ? '，亮框的是还在局里的对手' : ''}。座位下的“入池 x%”是记录到的入池频率，形象留着“不清楚”的人记满 15 手后会按它自动判断类型。`;
   if (!L) { $('l-state').innerHTML = '<p>点“新开一局”，按对话框的提问输入手牌和桌面情况，就会给出建议。</p>'; $('l-log').innerHTML = '<p class="note">这里会按街列出这一局的建议。</p>'; return; }
@@ -1050,29 +1069,30 @@ function drawStep() {
     const cur1 = T().seats[c.tsel].t, mine = c.tsel === T().me;
     h += seatMap({ enabled: () => true, sel: new Set([c.tsel]) }) +
       `<p class="lab" style="margin:8px 0">${c.tsel === T().me ? '你自己' : `${posName(c.tsel)} 位置的玩家`}是：</p>
-      <div class="og ${mine ? '' : 'g5'}">${(mine ? HERO_TYPES : TYPES).map(o => `<button class="ob ${cur1 === o.v ? 'on' : ''}" data-ty="${o.v}">${o.t}</button>`).join('')}</div>${mine ? `<p class="note" style="margin:6px 0 0">${HERO_SUB}</p>` : ''}
+      <div class="og ${mine ? '' : 'g3'}">${(mine ? HERO_TYPES : TYPES).map(o => `<button class="ob ${cur1 === o.v ? 'on' : ''}" data-ty="${o.v}">${o.t}</button>`).join('')}</div>${mine ? `<p class="note" style="margin:6px 0 0">${HERO_SUB}</p>` : ''}
       <button class="btn pri wide" data-a="seatok">形象标好了，开始发牌</button>`;
   } else if (s.type === 'act') {
     const st = replay(c, s.k), seat = rsNext(st), me = seat === T().me, had = st.bets[seat] || 0;
     const cap = me ? st.cap : Infinity, callTo = Math.min(st.max, cap), hl = was ?? (me ? c.adv : undefined);
     $('d-title').textContent = me ? '你做了什么' : `${posName(seat)}（座位 ${seat + 1}）做了什么`;
-    h += seatMap({ enabled: () => false, sel: new Set([seat]), dim: new Set([...Array(nSeats()).keys()].filter(i => !st.live.includes(i))), note: i => st.bets[i] ? `<span class="bt">${ch(st.bets[i])}</span>` : '' });
+    h += seatMap({ small: true, enabled: () => false, sel: new Set([seat]), dim: new Set([...Array(nSeats()).keys()].filter(i => !st.live.includes(i))), note: i => st.bets[i] ? `<span class="bt">${ch(st.bets[i])}</span>` : '' });
     h += `<p class="actlog">底池 ${ch(potOf(st))}，这一轮最高下注 ${ch(st.max)}${had ? `，${me ? '你' : '他'}已经放了 ${ch(had)}` : ''}。${st.log.length ? `<br>这一轮：${st.log.join('，')}` : ''}</p>`;
     cur = [{ v: 'f', t: '弃牌' }, had >= st.max ? { v: had, t: '过牌' } : { v: callTo, t: `${callTo < st.max ? '全下跟注' : '跟注'} ${ch(callTo)}` }];
     h += `<div class="og g2 actb">${cur.map((o, i) => `<button class="ob ${hl === o.v ? 'on' : ''}" data-i="${i}">${o.t}</button>`).join('')}</div>
-      <p class="lab" style="margin:0 0 6px">${st.max ? '加注到多少' : '下注多少'}（这一轮${me ? '你' : '他'}一共放进去的筹码）</p>`;
+      <p class="lab" style="margin:0 0 4px">或者输入${st.max ? '加注到多少' : '下注多少'}（这一轮${me ? '你' : '他'}一共放进去的筹码）</p>`;
     const d = typeof hl === 'number' && hl > st.max ? hl : null;
     kp = { buf: d == null ? '' : ch(d), fresh: true, min: st.max, cap };
-    h += `<div class="disp" id="d-disp"></div><div class="kp">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(x => `<button data-k="${x}">${x}</button>`).join('')}<button class="ok" data-k="ok" id="d-ok">确定</button></div>`;
+    h += KP_HTML;
   } else {
     const d = was ?? s.def?.(c);
     kp = { buf: d == null ? '' : ch(d), fresh: true, zero: s.zero };
-    h += `<div class="disp" id="d-disp"></div><div class="kp">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(x => `<button data-k="${x}">${x}</button>`).join('')}<button class="ok" data-k="ok" id="d-ok">确定</button></div>`;
+    h += KP_HTML;
   }
   $('d-body').innerHTML = h;
   $('d-foot').innerHTML = `<button class="btn" data-a="back" ${f.hist.length ? '' : 'disabled'}>上一步</button><button class="btn" data-a="cancel">取消</button>`;
   if (kp) drawKp();
 }
+const KP_HTML = `<div class="disp" id="d-disp"></div><div class="kp">${['1', '2', '3', '⌫', '4', '5', '6', '.', '7', '8', '9', '0'].map(x => `<button data-k="${x}">${x}</button>`).join('')}<button class="ok" data-k="ok" id="d-ok">确定</button></div>`;
 const kpVal = () => kp.buf === '' || kp.buf === '.' ? NaN : +kp.buf;
 function drawKp() {
   const v = kpVal();
@@ -1125,7 +1145,7 @@ dlg.addEventListener('click', e => {
 });
 dlg.addEventListener('close', () => { if (flow) { const f = flow; flow = null; f.res(null); } });
 
-const cfgText = p => `盲注 ${ch(p.sb)}/${ch(p.bb)}，筹码 ${ch(p.stack)}，${p.n} 人${p.bonus ? '，玩喜钱' : ''}`;
+const cfgText = p => `盲注 ${ch(p.sb)}/${ch(p.bb)}，筹码 ${ch(p.stack)}，${p.n} 人${p.bonus ? '，玩喜钱' : ''}${p.bombr ? '，每圈一次炸弹' : ''}`;
 async function newHand() {
   const pr = S.presets;
   const c0 = await runFlow([
@@ -1137,27 +1157,29 @@ async function newHand() {
     { key: 'n', type: 'pick', title: '桌上几个人（包括你）', when: c => c.pre == null || c.pre === 'new', opts: () => count(3, 8), def: () => nSeats() },
     { key: 'bonus', type: 'pick', title: '玩不玩喜钱', when: c => c.pre == null || c.pre === 'new', def: () => 1, sub: c => `喜钱由桌上其他每个人付。按大盲 ${ch(c.bb)} 算：2.5bb = ${ch(2.5 * c.bb)}，10bb = ${ch(10 * c.bb)}。`,
       opts: () => [{ v: 1, t: '玩：27o 赢牌每人给 2.5bb；金刚、同花顺摊牌每人给 10bb（两张手牌都用上）或 2.5bb（只用上一张）' }, { v: 0, t: '不玩喜钱' }] },
+    { key: 'bombr', type: 'pick', title: '双炸弹彩池怎么打', when: c => c.pre == null || c.pre === 'new', def: () => 1, sub: c => `炸弹彩池每人 ${ch(2.5 * c.bb)}（2.5bb）入池，发两套公共牌。`,
+      opts: () => [{ v: 1, t: '每圈一次：庄位转回第一手的庄家时打炸弹' }, { v: 0, t: '不固定：每手开始时自己选' }] },
     { key: 'slot', type: 'pick', title: '要保存这个牌局设置吗', when: c => c.pre == null || c.pre === 'new',
       sub: c => `${cfgText(c)}。保存后下次新开一局点一下就能用。`,
       opts: () => [...pr.map((p, i) => ({ v: i, t: `保存为设置 ${i + 1}${p ? `（替换：${cfgText(p)}）` : ''}` })), { v: 'no', t: '不保存' }] }
   ], {});
   if (!c0) return;
-  const cfg = typeof c0.pre === 'number' ? pr[c0.pre] : { sb: c0.sb, bb: c0.bb, stack: c0.stack, n: c0.n, bonus: c0.bonus };
+  const cfg = typeof c0.pre === 'number' ? pr[c0.pre] : { sb: c0.sb, bb: c0.bb, stack: c0.stack, n: c0.n, bonus: c0.bonus, bombr: c0.bombr };
   if (typeof c0.slot === 'number') pr[c0.slot] = { ...cfg };
-  S.cfg = { sb: cfg.sb, bb: cfg.bb, stack: cfg.stack, bonus: !!cfg.bonus };
+  S.cfg = { sb: cfg.sb, bb: cfg.bb, stack: cfg.stack, bonus: !!cfg.bonus, bombr: !!cfg.bombr };
   S.cfg2 = { ...cfg };
   S.table = { seats: Array.from({ length: cfg.n }, () => ({ t: 'unk' })), btn: 0, me: 0 };
   L = null; saveL(); drawLive();
   playHand([...SETUP_STEPS], cfg.stack, c0.steps);
 }
-async function nextHand() {
+async function nextHand(bomb) {
   const old = T().btn;
-  T().btn = mod(old + 1, nSeats());
+  T().btn = mod(old + 1, nSeats()); T().hands = (T().hands || 0) + 1;
   const ok = await playHand([
     { key: 'stack0', type: 'num', title: '你现在手里有多少筹码', sub: '这一手下盲注之前的筹码数。', def: () => L?.stack ?? S.cfg.stack },
     { key: 'btn', type: 'seats', self: true, title: '庄家（D）现在在哪', sub: '庄位按钮已经按顺时针移了一位，图上 D 的位置对的话点它确认；不对就点正确的人。', can: () => true, set: (c, v) => { T().btn = v; } }
-  ], null, 0, { btn: T().btn });
-  if (!ok) { T().btn = old; drawLive(); }
+  ], null, 0, { btn: T().btn, ...(bomb === true ? { kind: 'bomb', force: true } : {}) });
+  if (!ok) { T().btn = old; T().hands--; drawLive(); }
 }
 async function redoHand() {
   const s0 = L?.stack0 ?? S.cfg.stack, old = L;
@@ -1255,7 +1277,8 @@ function finish(text) {
 }
 const foldHand = () => finish('已弃牌');
 $('l-new').addEventListener('click', newHand);
-$('l-hand').addEventListener('click', nextHand);
+$('l-hand').addEventListener('click', () => nextHand(false));
+$('l-bomb').addEventListener('click', () => nextHand(true));
 $('l-fold').addEventListener('click', foldHand);
 $('l-next').addEventListener('click', resume);
 $('l-redo').addEventListener('click', redoHand);
@@ -1291,8 +1314,6 @@ function texture(board, hole) {
     bluffBlock: river && maxS === 2 && hole.some(c => suitOf(c) === fs) && !hole.includes(nut * 4 + fs)
   };
 }
-const TYPE_B = [{ v: 'station', t: '跟注站：什么都跟，很少弃牌' }, { v: 'aggro', t: '激进：喜欢反击' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '紧弱：没大牌就弃' }, { v: 'unk', t: '不清楚' }];
-const TYPE_C = [{ v: 'station', t: '跟注站：被动，很少主动下注' }, { v: 'aggro', t: '激进：常常下注施压' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '很紧：下注基本就是有牌' }, { v: 'unk', t: '不清楚' }];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const pc = x => (x * 100).toFixed(0) + '%';
 // everything the helpers need comes from the recorded actions of this hand
@@ -1305,7 +1326,7 @@ async function bluffHelp(mode) {
     c.pfr = H[0]?.raiser === me ? 1 : 0;
     c.pos = opps.every(i => st.seen?.includes(i)) ? 'ip' : 'oop';
     c.line = prev.some(h => h.raiser != null && h.raiser !== me && opps.includes(h.raiser)) ? 'agg' : prev.some(h => h.raiser === me && opps.some(i => h.vol.includes(i))) ? 'call' : 'passive';
-    const order = ['station', 'aggro', 'unk', 'normal', 'tight'], types = opps.map(seatType);
+    const order = ['station', 'fun', 'aggro', 'unk', 'normal', 'tight'], types = opps.map(seatType);
     c.type = order.find(t => types.includes(t)) ?? 'unk';
     facts.push(`${c.pfr ? '你是翻前最后加注的人' : '翻前最后加注的不是你'}；${c.pos === 'ip' ? '对手这条街已经过牌给你' : '你先行动'}；对手前面${{ agg: '主动下注或加注过', call: '跟注过你的下注', passive: '一直没有主动下注' }[c.line]}。对手：${opps.map(nm).join('、')}。`);
   } else {
@@ -1329,7 +1350,7 @@ async function bluffHelp(mode) {
 }
 function bluffAdvice(c, tx, eq, cat, river) {
   const P = c.pot, W = P + (c.b27 || 0), why = [], st = STREET[L.street - 1];
-  let f0 = { station: .25, aggro: .38, normal: .45, tight: .6, unk: .42 }[c.type];
+  let f0 = { station: .25, fun: .33, aggro: .38, normal: .45, tight: .6, unk: .42 }[c.type];
   const adj = [];
   if (c.pfr && !tx.wet && tx.high) { f0 += .08; adj.push('你是翻前加注者，牌面高张又干燥，对手很难相信你没有大牌'); }
   if (tx.wet) { f0 -= .07; adj.push('牌面听牌多，对手手里有听牌或成牌的机会大，不容易弃'); }
@@ -1364,9 +1385,9 @@ function catchAdvice(c, tx, eq, cat, river) {
   const need = B / (P + 2 * B + (c.b27 || 0));
   let bl = s / (1 + 2 * s) * (river ? 1 : L.street === 2 ? 1.3 : 1.5);
   const f = [];
-  const tf = { station: .5, aggro: 1.5, normal: .8, tight: .4, unk: .8 }[c.type];
+  const tf = { station: .5, fun: .9, aggro: 1.5, normal: .8, tight: .4, unk: .8 }[c.type];
   bl *= tf;
-  f.push({ station: '跟注站很少主动诈唬', aggro: '激进玩家诈唬比理论值多', normal: '一般玩家在大注上的诈唬比理论值少', tight: '很紧的玩家下注基本是有牌', unk: '不了解对手时按一般玩家偏少诈唬处理' }[c.type]);
+  f.push({ fun: '娱乐玩家偶尔乱打，但更多是跟注而不是诈唬', station: '跟注站很少主动诈唬', aggro: '激进玩家诈唬比理论值多', normal: '一般玩家在大注上的诈唬比理论值少', tight: '很紧的玩家下注基本是有牌', unk: '不了解对手时按一般玩家偏少诈唬处理' }[c.type]);
   if (c.line === 'raise') { bl *= .55; f.push('加注的范围以价值牌为主'); }
   if (c.line === 'delay') { bl *= 1.1; f.push('前面过牌突然下注，偶尔是放弃摊牌价值后的诈唬'); }
   if (c.line === 'probe' && tx.missed) { bl *= 1.25; f.push('河牌同花没成，跟注过来的听牌没中时常用领先下注诈唬'); }
@@ -1418,7 +1439,7 @@ async function changeSeats() {
     for (const i of (c.gone || []).slice().sort((a, b) => b - a)) seats.splice(i, 1);
     for (let j = n0; j < c.n; j++) seats.push({ t: 'unk' });
     const map = new Map(); seats.forEach((x, j) => { if (x.o != null) map.set(x.o, j); delete x.o; });
-    t.me = map.get(t.me); t.btn = map.get(t.btn) ?? mod(t.btn, seats.length);
+    t.me = map.get(t.me); t.btn = map.get(t.btn) ?? mod(t.btn, seats.length); t.btn0 = map.get(t.btn0) ?? t.btn;
     if (L) L.active = L.active.map(i => map.get(i)).filter(i => i != null);
     if (L?.rs) {
       const r = L.rs, m = a => a.map(i => map.get(i)).filter(i => i != null), b = {};
