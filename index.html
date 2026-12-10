@@ -825,27 +825,80 @@ function share(hero, opps, board) {
   for (const o of opps) { const s = eval7(o.concat(board)); if (s > best) { best = s; ties = 0; } if (s === best) ties++; }
   return hs > best ? 1 : hs === best ? 1 / (ties + 1) : 0;
 }
-// double board: opponents hold random hands, each board wins half the pot
-function equity2(hero, A, Bd, n, N = 12000) {
+// each opponent's range follows what he did this hand: preflop action sets the start, every postflop bet or raise keeps only his strongest hands
+function actOf(h, i) {
+  const k = (h.rz || []).lastIndexOf(i);
+  return k < 0 ? (h.vol.includes(i) ? 'call' : 'check') : k === 0 ? 'bet' : k === 1 ? 'raise' : 'reraise';
+}
+const PRE_ACT = { check: ['过牌', 60], call: ['跟注', 35], bet: ['加注', 18], raise: ['3bet', 7], reraise: ['4bet', 4] };
+const POST_ACT = { check: ['过牌', 1, 0], call: ['跟注', .75, 0], bet: ['下注', .55, .08], raise: ['加注', .25, .05], reraise: ['再加注', .12, .03] }; // [name, strongest share kept, weakest share kept as bluffs]
+const BLUFF_X = { aggro: 2, unk: 1, normal: 1, station: .5, tight: 0 }; // bluff share by opponent type
+// hand strength on a board; a flush draw or open-ended straight draw counts like a middle pair before the river
+function strength(cb, bd) {
+  const v = eval7(cb.concat(bd));
+  if (bd.length >= 5) return v;
+  const cs = cb.concat(bd), sc = [0, 0, 0, 0];
+  let m = 0;
+  for (const c of cs) { sc[suitOf(c)]++; m |= 1 << rankOf(c); }
+  const fd = cb.some(c => sc[suitOf(c)] === 4);
+  let outs = 0;
+  if (straightHigh(m) < 0) for (let r = 0; r < 13; r++) if (!(m >> r & 1) && straightHigh(m | 1 << r) >= 0) outs++;
+  return fd || outs >= 2 ? Math.max(v, 1.5 * S20) : v;
+}
+function narrow(list, boards, keep, bluff) {
+  const sc = list.map(cb => [cb, Math.max(...boards.map(bd => strength(cb, bd)))]).sort((a, b) => b[1] - a[1]);
+  const top = Math.max(12, Math.ceil(sc.length * keep)), low = Math.min(sc.length - top, Math.round(sc.length * bluff));
+  return sc.slice(0, top).concat(low > 0 ? sc.slice(sc.length - low) : []).map(x => x[0]);
+}
+function rangeFor(i) {
+  const streets = (L.hist || []).slice(); streets[L.street] = L.rs;
+  const dead = new Set(L.hole.concat(L.board, L.board2 || [])), steps = [];
+  let pct = 100;
+  if (L.board2) steps.push('炸弹局没挑牌（随机手牌）');
+  else { const [t, x] = PRE_ACT[actOf(streets[0], i)]; pct = x; steps.push(`翻前${t}（前 ${x}%）`); }
+  let list = [];
+  for (const k of topPct(pct)) for (const cb of combosOf(k)) if (!dead.has(cb[0]) && !dead.has(cb[1])) list.push(cb);
+  for (let s = 1; s <= L.street; s++) {
+    const h = streets[s];
+    if (!h) continue;
+    const [t, keep, b0] = POST_ACT[actOf(h, i)], bl = b0 * BLUFF_X[seatType(i)];
+    if (keep === 1) continue;
+    list = narrow(list, [L.board, L.board2].filter(Boolean).map(bd => bd.slice(0, s + 2)), keep, bl);
+    steps.push(`${STREET[s - 1]}${t}（留下最强的 ${Math.round(keep * 100)}%${bl ? `，外加最弱的 ${Math.round(bl * 100)}% 当诈唬` : ''}）`);
+  }
+  return { list, steps };
+}
+const rangeText = (opps, R) => opps.map((i, j) => `${posName(i)}：${R[j].steps.join(' → ')}`).join('；');
+// equity against one range per opponent, on one board or two (each board half the pot)
+function equityX(hero, boards, lists, N = 15000) {
   return new Promise(res => {
     const used = new Uint8Array(52);
-    let i = 0, eq = 0;
+    let i = 0, eq = 0, fail = 0;
     const step = () => {
-      for (let j = 0; j < 1500 && i < N; j++, i++) {
+      for (let j = 0; j < 1500 && i < N; j++) {
         used.fill(0);
-        for (const c of hero.concat(A, Bd)) used[c] = 1;
+        for (const c of hero) used[c] = 1;
+        for (const bd of boards) for (const c of bd) used[c] = 1;
+        const opps = [];
+        let ok = true;
+        for (const list of lists) {
+          let t = 0, cb;
+          do cb = list[(Math.random() * list.length) | 0]; while ((used[cb[0]] || used[cb[1]]) && ++t < 60);
+          if (t >= 60) { ok = false; break; }
+          used[cb[0]] = used[cb[1]] = 1; opps.push(cb);
+        }
+        if (!ok) { if (++fail > 3000) break; continue; }
         const deck = [];
         for (let c = 0; c < 52; c++) if (!used[c]) deck.push(c);
-        const need = 2 * n + 10 - A.length - Bd.length;
-        for (let t = 0; t < need; t++) { const r = t + ((Math.random() * (deck.length - t)) | 0); [deck[t], deck[r]] = [deck[r], deck[t]]; }
-        const opps = [];
-        let p = 0;
-        for (let k = 0; k < n; k++, p += 2) opps.push([deck[p], deck[p + 1]]);
-        const fa = A.concat(deck.slice(p, p + 5 - A.length)); p += 5 - A.length;
-        const fb = Bd.concat(deck.slice(p, p + 5 - Bd.length));
-        eq += (share(hero, opps, fa) + share(hero, opps, fb)) / 2;
+        let p = 0, sh = 0;
+        for (const bd of boards) {
+          const need = 5 - bd.length;
+          for (let t = p; t < p + need; t++) { const r = t + ((Math.random() * (deck.length - t)) | 0); [deck[t], deck[r]] = [deck[r], deck[t]]; }
+          sh += share(hero, opps, bd.concat(deck.slice(p, p + need))); p += need;
+        }
+        eq += sh / boards.length; i++;
       }
-      if (i < N) setTimeout(step, 0); else res(eq / N * 100);
+      if (i < N && fail <= 3000) setTimeout(step, 0); else res(i ? eq / i * 100 : 0);
     };
     step();
   });
@@ -882,46 +935,40 @@ async function postflop(c) {
   const hero = L.hole, board = L.board, b2 = L.board2, n = c.opps, { pot, call, stack } = c, more = L.street < 3;
   const catOf = bd => CAT[Math.floor(eval7(hero.concat(bd)) / S20)];
   const fair = 100 / (n + 1), strong = fair + (100 - fair) * .35, mid = fair + (100 - fair) * .1;
-  let E, why;
-  if (b2) {
-    E = await equity2(hero, board, b2, n);
-    why = [`上面牌面你是${catOf(board)}，下面牌面你是${catOf(b2)}，两块牌面各分一半底池。炸弹局大家没挑牌就入池，对手按随机手牌算，你对 ${n} 个对手平均能分到约 ${E.toFixed(1)}% 的底池，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
-  } else {
-    const k = new Set(hero.concat(board)), list = [];
-    for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
-    E = await equity(hero, board, n, list);
-    why = [`你现在是${catOf(board)}。假设对手拿着翻前前 35% 的手牌（看到翻牌的人通常比平均强），你对 ${n} 个对手的胜率约 ${E.toFixed(1)}%，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
-  }
+  const opps = L.rs.live.filter(i => i !== T().me), R = opps.map(rangeFor);
+  const E = await equityX(hero, [board, b2].filter(Boolean), R.map(r => r.list));
+  const why = [`${b2 ? `上面牌面你是${catOf(board)}，下面牌面你是${catOf(b2)}，两块牌面各分一半底池。` : `你现在是${catOf(board)}。`}对手的范围按他们这一手的动作缩窄：${rangeText(opps, R)}。对这些范围你${b2 ? '平均能分到' : '的胜率'}约 ${E.toFixed(1)}%，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
   const B = BON(), P = payers(), b27 = B && is72(hero) ? B.b27 * P : 0;
   const luckNow = B ? (luckOf(hero, board) + (b2 ? luckOf(hero, b2) : 0)) * P : 0;
   const luckEv = B ? (luckEV(hero, board) + (b2 ? luckEV(hero, b2) : 0)) * P : 0;
   if (b27) why.push(`你拿的是 27o，赢下这一手能收喜钱 ${ch(b27)}（每人 ${ch(B.b27)} × ${P} 人），赢牌更值钱，下注和跟注都可以松一些。`);
   if (luckNow) why.push(`你已经做成金刚或同花顺，摊牌就能收喜钱 ${ch(luckNow)}，不管输赢都别弃牌。`);
-  else if (luckEv >= .05 * S.cfg.bb) why.push(`还有机会做成金刚或同花顺，喜钱的期望约 ${ch(luckEv)} 筹码，已经算进跟注价格。`);
+  else if (luckEv >= .5 * S.cfg.bb) why.push(`还有机会做成金刚或同花顺，喜钱的期望约 ${ch(luckEv)} 筹码，已经算进跟注价格。`);
   const need = call > 0 ? Math.max(0, (call - luckEv) / (pot + call + b27)) * 100 : null;
   const out = (act, amt, cls) => ({ act, amt, cls, why, eq: E, need, title: `${STREET[L.street - 1]} · ${n} 个对手 · 底池 ${ch(pot)}` });
   const fold = () => out('弃牌', null, 'fold');
   if (!call) {
     const bet = x => x >= stack * .5 ? out('全下', stack, 'raise') : out('下注', x, 'raise');
-    if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。'); return bet(pot * 2 / 3); }
+    if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。被加注时要重新判断，对手加注的范围会强很多。'); return bet(pot * 2 / 3); }
     if (E >= mid && n <= 2) { why.push('略微领先，下底池 1/3 的小注拿薄价值，被加注就放弃。'); return bet(pot / 3); }
     if (b27 && n <= 2) { why.push('27o 诈唬成功也算赢牌，对手弃牌你就收喜钱，下半池诈唬。'); return bet(pot / 2); }
     if (more && n === 1 && E >= fair * .7) { why.push('落后但还有改进机会，单挑时可以下底池 1/3 的小注半诈唬，也可以直接过牌。'); return bet(pot / 3); }
     why.push(more ? '牌力不够领先，过牌免费看下一张。' : '河牌之后没有牌了，牌力不够就过牌。');
     return out('过牌', null, 'check');
   }
-  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。主动下注的人手牌通常更强，这里多留 5 个百分点余量。`);
+  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。对手的范围已经按他的下注缩窄过，这里再多留 3 个百分点余量。`);
   if (luckNow && E < strong) return out('跟注', Math.min(call, stack), 'call');
-  if (call >= stack) return E >= need + 5 || luckNow ? out('跟注', stack, 'call') : fold();
+  if (call >= stack) return E >= need + 3 || luckNow ? out('跟注', stack, 'call') : fold();
   if (E >= strong) {
-    why.push('牌力很强，加注到对方下注的 3 倍。');
+    why.push('对他这样下注的范围你仍然领先很多，加注到对方下注的 3 倍。');
     return call * 3 >= stack * .4 ? out('全下', stack, 'raise') : out('加注', call * 3, 'raise');
   }
-  if (E >= need + 5) return out('跟注', call, 'call');
+  if (E >= need + 3) { why.push(`胜率 ${E.toFixed(1)}% 够跟注，但不够再加注：他这样下注时比你大的牌不少，加注只会被更大的牌跟。`); return out('跟注', call, 'call'); }
   if (more && E >= need - 8 && stack >= call * 10) {
     why.push(`胜率差一点，但后面还有牌，手里筹码是跟注额的 ${ch(stack / call)} 倍，中牌后能多赢回来（隐含赔率），可以跟一次。`);
     return out('跟注', call, 'call');
   }
+  why.push(`对他这样下注的范围你只有 ${E.toFixed(1)}% 的胜率，低于需要的 ${(need + 3).toFixed(1)}%，弃牌。`);
   return fold();
 }
 
@@ -1240,6 +1287,7 @@ function texture(board, hole) {
     missed: river && maxS === 2 && board.slice(0, 4).filter(c => suitOf(c) === fs).length === 2,
     nutBlock: maxS >= 2 && hole.includes(nut * 4 + fs),
     topBlock: hole.some(c => rankOf(c) === top),
+    done: river && (maxS >= 3 && board.slice(0, 4).filter(c => suitOf(c) === fs).length === maxS - 1 || run >= 3 && (() => { const u4 = new Set(board.slice(0, 4).map(rankOf)); if (u4.has(12)) u4.add(-1); let r4 = 0; for (let lo = -1; lo <= 8; lo++) { let n = 0; for (let r = lo; r < lo + 5; r++) n += u4.has(r); r4 = Math.max(r4, n); } return r4 < 3; })()),
     bluffBlock: river && maxS === 2 && hole.some(c => suitOf(c) === fs) && !hole.includes(nut * 4 + fs)
   };
 }
@@ -1269,9 +1317,9 @@ async function bluffHelp(mode) {
   showPanel('计算中', '<p>正在估计你的牌力…</p>', []);
   if (!dlg.open) dlg.showModal();
   const tx = texture(L.board, L.hole), river = L.street === 3, n = mode === 'bluff' ? c.opps : 1;
-  const k = new Set(L.hole.concat(L.board)), list = [];
-  for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
-  const eq = await equity(L.hole, L.board, n, list) / 100;
+  const who = mode === 'bluff' ? opps : [st.raiser], R = who.map(rangeFor);
+  const eq = await equityX(L.hole, [L.board], R.map(r => r.list)) / 100;
+  facts.push(`对手范围：${rangeText(who, R)}。`);
   const cat = CAT[Math.floor(eval7(L.hole.concat(L.board)) / S20)];
   const a = mode === 'bluff' ? bluffAdvice(c, tx, eq, cat, river) : catchAdvice(c, tx, eq, cat, river);
   a.why.unshift('根据这一手记录的动作：' + facts.join(''));
@@ -1323,13 +1371,14 @@ function catchAdvice(c, tx, eq, cat, river) {
   if (c.line === 'delay') { bl *= 1.1; f.push('前面过牌突然下注，偶尔是放弃摊牌价值后的诈唬'); }
   if (c.line === 'probe' && tx.missed) { bl *= 1.25; f.push('河牌同花没成，跟注过来的听牌没中时常用领先下注诈唬'); }
   if (s > 1) { bl *= .85; f.push('超池下注在一般牌局里诈唬偏少'); }
+  if (tx.done && (c.line === 'probe' || c.line === 'delay')) { bl *= .6; f.push('河牌刚好补成同花或顺子，他前面一直跟注、现在才下注，多半是听牌中了'); }
   if (tx.missed && c.line !== 'probe') { bl *= 1.15; f.push('同花听牌没中，对手手里有落空听牌的可能'); }
   if (tx.nutBlock || tx.topBlock) { bl *= 1.15; f.push('你手里的牌挡掉了对手一部分大牌组合，剩下的里面诈唬占比更高'); }
   if (tx.bluffBlock) { bl *= .85; f.push('你手里有落空同花那个花色的牌，挡掉了对手的部分诈唬组合'); }
   if (c.opps > 1) { bl *= .7; f.push('后面还有别的玩家，下注面对多人时诈唬更少'); }
   bl = clamp(bl, .02, .7);
   const wb = eq >= .2 ? .95 : .6, wv = eq >= .55 ? .3 : eq >= .4 ? .15 : .05, win = bl * wb + (1 - bl) * wv;
-  why.push(`你现在是${cat}，对一般范围的胜率约 ${pc(eq)}。`);
+  why.push(`你现在是${cat}，对他这样打的范围胜率约 ${pc(eq)}。`);
   why.push(`对手下注 ${ch(B)}，是底池的 ${pc(s)}。你跟 ${ch(B)} 去争 ${ch(P + 2 * B)}，至少要有 ${pc(need)} 的时候赢。`);
   why.push(`估计对手这次下注里诈唬占 ${pc(bl)}：${f.join('，')}。`);
   const extra = `<div class="kv"><div><span class="lab">需要赢的比例</span><b>${pc(need)}</b></div><div><span class="lab">估计你赢的比例</span><b>${pc(win)}</b></div><div><span class="lab">对手诈唬占比</span><b>${pc(bl)}</b></div><div><span class="lab">最低防守频率</span><b>${pc(1 / (1 + s))}</b></div></div>
