@@ -162,9 +162,12 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
       <button class="btn" id="l-redo" hidden>刷新一局</button>
       <button class="btn" id="l-fold">已经弃牌</button>
       <button class="btn" id="l-next" hidden></button>
-      <button class="btn" id="l-bluff" hidden>诈唬 / 抓鸡</button>
+      <button class="btn" id="l-bluff" hidden>我要诈唬</button>
+      <button class="btn" id="l-catch" hidden>考虑抓鸡</button>
+      <button class="btn" id="l-reset">全局刷新</button>
     </div>
     <p class="lab" id="l-cfgline"></p>
+    <p class="lab" id="l-rec"></p>
     <div id="l-state"></div>
     <p class="note">建议来自简化规则：翻前用 6–8 人桌 100bb 现金局的常见范围，翻后用胜率对比底池赔率。它不是解算器输出，适合练习和复盘时对照。</p>
   </div>
@@ -364,12 +367,13 @@ function deal(hero, board, nOpp, list, used) {
 
 const CAT = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺'];
 const $ = id => document.getElementById(id);
-const DEF = { v: 'live', cfg: { sb: 1, bb: 2, stack: 200 }, table: { seats: Array.from({ length: 8 }, () => ({ t: 'unk' })), btn: 0, me: 0 }, presets: [null, null], cfg2: null, hero: [48, 44], board: [null, null, null, null, null], n: 1, r: 'rand', x: 20, pos: 'CO', pk: 'AJo', pot: 10, bet: 5, eq: '', outs: 9 };
+const DEF = { v: 'live', cfg: { sb: 1, bb: 2, stack: 200 }, table: { seats: Array.from({ length: 8 }, () => ({ t: 'unk' })), btn: 0, me: 0 }, presets: [null, null], cfg2: null, stats: { h: 0, v: 0, p: 0 }, style: 'fun', hero: [48, 44], board: [null, null, null, null, null], n: 1, r: 'rand', x: 20, pos: 'CO', pk: 'AJo', pot: 10, bet: 5, eq: '', outs: 9 };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('pk1') || '{}')); } catch (e) {}
 S.hero = (S.hero || []).concat([null, null]).slice(0, 2);
 S.board = (S.board || []).concat([null, null, null, null, null]).slice(0, 5);
 if (!RSET[S.pos]) S.pos = 'CO';
+S.stats ||= { h: 0, v: 0, p: 0 };
 S.table.me ??= 0;
 if (S.cfg.stack == null) S.cfg = { sb: S.cfg.sb, bb: S.cfg.bb, stack: S.cfg.buyin * S.cfg.bb };
 if (S.r !== 'rand' && S.r !== 'top' && !RSET[S.r]) S.r = 'rand';
@@ -558,6 +562,20 @@ function cardSteps(id, label) {
 // table map: seats are physical places, numbered clockwise (the order of action); you sit at table.me, the button at table.btn
 const TYPES = [{ v: 'aggro', t: '激进' }, { v: 'tight', t: '保守' }, { v: 'station', t: '跟注站' }, { v: 'normal', t: '正常' }, { v: 'unk', t: '不清楚' }];
 const TNAME = Object.fromEntries(TYPES.map(o => [o.v, o.t]));
+TNAME.fun = '娱乐';
+// your own style: tight and normal use the standard ranges, fun and aggro enter more pots
+const HERO_TYPES = [{ v: 'tight', t: '保守' }, { v: 'normal', t: '正常' }, { v: 'fun', t: '娱乐' }, { v: 'aggro', t: '激进' }];
+const HERO_SUB = '保守、正常按标准范围；娱乐多玩一些牌；激进大量入池、多加注。';
+const heroStyle = () => ({ unk: S.style || 'fun', station: 'fun' })[T().seats[T().me]?.t] ?? T().seats[T().me]?.t ?? 'fun';
+const STYLE_F = { tight: 1, normal: 1, fun: 1.35, aggro: 1.8 };
+const TARGET = { tight: [15, 20], normal: [20, 26], fun: [28, 35], aggro: [35, 45] }; // entering frequency, % of hands
+// a profile left as "unknown" is guessed from the recorded entering and raising frequency once there are 15 hands
+function seatType(i) {
+  const s = T().seats[i];
+  if (!s || s.t !== 'unk' || (s.h || 0) < 15) return s?.t ?? 'unk';
+  const v = (s.v || 0) / s.h, r = (s.p || 0) / s.h;
+  return v >= .4 && r < .12 ? 'station' : r >= .18 ? 'aggro' : v <= .16 ? 'tight' : 'normal';
+}
 const PRE = n => ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'].slice(8 - n); // preflop order of action
 const T = () => S.table, nSeats = () => S.table.seats.length;
 const mod = (x, n) => (x % n + n) % n;
@@ -570,7 +588,7 @@ function seatMap(o = {}) {
   let h = '<div class="tbl"><div class="felt-oval"></div>';
   for (let i = 0; i < n; i++) {
     const a = Math.PI / 2 + i * 2 * Math.PI / n, t = T().seats[i].t, mine = i === me;
-    const chip = o.bare ? (mine ? '<span class="ty ty-me">你</span>' : '') : `<span class="ty ty-${mine ? 'me' : t}">${mine ? '你·' : ''}${TNAME[t]}</span>`;
+    const chip = o.bare ? (mine ? '<span class="ty ty-me">你</span>' : '') : `<span class="ty ty-${mine ? 'me' : t}">${mine ? '你·' + TNAME[heroStyle()] : TNAME[t]}</span>`;
     h += `<button class="seat ${mine ? 'me' : ''} ${o.sel?.has(i) ? 'on' : ''} ${o.dim?.has(i) ? 'dim' : ''}" data-seat="${i}" style="left:${50 + 41 * Math.cos(a)}%;top:${50 + 38 * Math.sin(a)}%" ${o.enabled?.(i) ? '' : 'disabled'}>
       ${o.bare ? '' : `<span class="ord">${pIdx(i, btn) + 1}</span>`}<b>${o.bare ? `座位 ${i + 1}` : posName(i, btn)}</b>${chip}${o.note?.(i) ?? ''}</button>`;
   }
@@ -581,12 +599,19 @@ function seatMap(o = {}) {
 const MAP_TIP = '<p class="note">圆圈里的数字是翻前行动顺序，D 是庄位按钮。</p>';
 // table setup for a new game: your seat, the dealer, everyone's profile
 const SETUP_STEPS = [
-  { key: 'me', type: 'seats', bare: true, self: true, noMe: true, title: '点你自己的座位', sub: '座位按顺时针编号，顺时针也是行动方向。', can: () => true, set: (c, v) => { T().me = v; } },
+  { key: 'me', type: 'seats', bare: true, self: true, noMe: true, title: '点你自己的座位', sub: '座位按顺时针编号，顺时针也是行动方向。', can: () => true,
+    set: (c, v) => { for (const x of T().seats) if (x.t === 'fun') x.t = 'unk'; T().me = v; T().seats[v].t = S.style || 'fun'; } },
   { key: 'btn', type: 'seats', bare: true, self: true, title: '庄家（D）坐在哪', sub: '点拿着庄位按钮的人，可以是你自己。', can: () => true, set: (c, v) => { T().btn = v; } },
   { key: 'types', type: 'types', title: '给每个人标形象', sub: '先点座位，再点下面的形象；标完一个会自动跳到下一个。没把握的就留“不清楚”。' }
 ];
+const BOMB = () => 2.5 * S.cfg.bb; // double-board bomb pot: everyone puts in 2.5bb, two boards, flops dealt at once
+const isBomb = c => c.kind === 'bomb';
 const HAND_STEPS = [
-  ...cardSteps('h1', '第一张手牌'), ...cardSteps('h2', '第二张手牌')
+  { key: 'kind', type: 'pick', title: '这一手是', def: () => 'n',
+    opts: () => [{ v: 'n', t: '普通的一手' }, { v: 'bomb', t: `双炸弹彩池：每人 ${ch(BOMB())} 入池，发两套公共牌，直接亮翻牌` }] },
+  ...cardSteps('h1', '第一张手牌'), ...cardSteps('h2', '第二张手牌'),
+  ...['第一张', '第二张', '第三张'].flatMap((t, i) => cardSteps('x' + (i + 1), '上面牌面的翻牌' + t)).map(s => ({ ...s, when: isBomb })),
+  ...['第一张', '第二张', '第三张'].flatMap((t, i) => cardSteps('y' + (i + 1), '下面牌面的翻牌' + t)).map(s => ({ ...s, when: isBomb }))
 ];
 function postSteps(st, ids) {
   const names = st === 0 ? ['翻牌第一张', '翻牌第二张', '翻牌第三张'] : [STREET[st]];
@@ -613,11 +638,16 @@ function winnable(st) {
 function preRound(stack0) {
   const n = nSeats(), btn = T().btn, bets = {};
   bets[mod(btn + 1, n)] = S.cfg.sb; bets[mod(btn + 2, n)] = S.cfg.bb;
-  return { order: Array.from({ length: n }, (_, p) => mod(btn + 3 + p, n)), bets, max: S.cfg.bb, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: 0, cap: stack0, tot: {}, log: [] };
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 3 + p, n)), bets, max: S.cfg.bb, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: 0, cap: stack0, tot: {}, rz: [], seen: [], log: [] };
 }
 function postRound(prev) {
   const n = nSeats(), btn = T().btn;
-  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: prev.live.slice(), acted: [], vol: [], allin: prev.allin.slice(), raises: 0, raiser: null, ptr: 0, pot0: potOf(prev), cap: prev.cap - myIn(prev), tot: totals(prev), log: [] };
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: prev.live.slice(), acted: [], vol: [], allin: prev.allin.slice(), raises: 0, raiser: null, ptr: 0, pot0: potOf(prev), cap: prev.cap - myIn(prev), tot: totals(prev), rz: [], seen: [], log: [] };
+}
+function bombRound(stack0) {
+  const n = nSeats(), btn = T().btn, a = BOMB(), tot = {};
+  for (let i = 0; i < n; i++) tot[i] = a;
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: a * n, cap: stack0 - a, tot, rz: [], seen: [], log: [] };
 }
 function rsNext(st) {
   if (st.live.length < 2) return null;
@@ -632,11 +662,12 @@ function rsNext(st) {
 function rsApply(st, s, a) {
   const me = s === T().me, nm = me ? '你' : posName(s) + ' ', had = st.bets[s] || 0;
   st.ptr = (st.order.indexOf(s) + 1) % st.order.length;
+  (st.seen ||= []).push(s);
   if (a === 'f') { st.live = st.live.filter(x => x !== s); st.log.push(`${nm}弃牌`); return; }
   if (me) a = Math.min(a, st.cap);
   st.bets[s] = a;
   if (a > had) st.vol.push(s);
-  if (a > st.max) { st.log.push(`${nm}${st.max ? '加注到' : '下注'} ${ch(a)}`); st.raises++; st.raiser = s; st.max = a; st.acted = [s]; return; }
+  if (a > st.max) { st.log.push(`${nm}${st.max ? '加注到' : '下注'} ${ch(a)}`); st.raises++; st.raiser = s; (st.rz ||= []).push(s); st.max = a; st.acted = [s]; return; }
   if (a < st.max && !me) st.allin.push(s);
   st.log.push(a === had ? `${nm}过牌` : a < st.max ? `${nm}全下 ${ch(a)}` : `${nm}跟注 ${ch(a)}`);
   st.acted.push(s);
@@ -649,7 +680,7 @@ function replay(c, k) {
 }
 function play(c) { let k = 0; while ('a' + k in c) k++; return replay(c, k); }
 const actSlots = n => Array.from({ length: n }, (_, k) => ({ key: 'a' + k, type: 'act', k,
-  when: c => { const st = replay(c, k), s = st && rsNext(st); return s != null && (s !== T().me || (k === 0 && c.meFirst)); } }));
+  when: c => { const st = replay(c, k), s = st && rsNext(st); return s != null && st.live.includes(T().me) && (s !== T().me || (k === 0 && c.meFirst)); } }));
 
 function preflop(c) {
   const k = keyOfCards(L.hole[0], L.hole[1]), bb = c.bb, bbs = c.stack / bb, b = c.behind, pos = PNAME[b];
@@ -658,6 +689,25 @@ function preflop(c) {
   const out = (act, amt, cls) => ({ act, amt, cls, why, need: c.before > 0 && call > 0 ? call / (c.pot + call) * 100 : null, title: `翻前 · ${pos} · ${k}` });
   const fold = () => out('弃牌', null, 'fold'), shove = () => out('全下', c.stack, 'raise');
   const raiseTo = x => x >= c.stack * .35 ? shove() : out('加注', x, 'raise');
+  const sty = heroStyle(), f = STYLE_F[sty] * recAdj(), B = BON();
+  // widen (or narrow) a range by the style factor, keeping the hands already in it when widening
+  const loosen = set => {
+    if (Math.abs(f - 1) < .02) return set;
+    const pct = setCombos(set) / 1326 * 100, t = clamp(pct * f + (f > 1 ? (f - 1) * 10 : 0), 2, 85);
+    return f > 1 ? union(set, topPct(t)) : new Set([...set].filter(x => topPct(t).has(x)));
+  };
+  if (Math.abs(f - 1) >= .02) why.push(`你的风格是${TNAME[sty]}${recAdj() !== 1 ? '，又按你的入池记录调整过' : ''}，下面的入池范围是按这个${f > 1 ? '放宽' : '收紧'}后的。`);
+  if (B && k === '72o' && bbs > 15) {
+    const b27 = B.b27 * payers();
+    why.push(`27o 平时是最差的起手牌，但赢下这一手能收喜钱 ${ch(b27)}（每人 ${ch(B.b27)} × ${payers()} 人），所以值得打。`);
+    if (c.before === 0) { why.push('前面没人入池，直接加注偷盲。对手都弃牌你就赢了这一手，也能收喜钱。'); return raiseTo((b === 1 ? 3 : 2.5) * bb); }
+    if (c.act === 'limp') {
+      if (b === 0) { why.push('只有人溜入，在大盲免费看翻牌，中了两对、三条再打。'); return out('过牌', null, 'check'); }
+      why.push('前面只是溜入，加注把人赶走，单挑时更容易靠诈唬赢下底池。'); return raiseTo((3 + c.before) * bb);
+    }
+    if (c.act === 'raise' && call <= b27 / 3 && c.stack >= call * 8) { why.push(`跟注 ${ch(call)} 不到喜钱的三分之一，翻牌后靠中牌或诈唬赢下底池就能收喜钱。`); return out('跟注', call, 'call'); }
+    why.push('前面加注太大，喜钱也不够弥补，弃牌。'); return fold();
+  }
   if (c.before === 0) {
     if (b === 0) { why.push('前面都弃牌了，你在大盲直接赢下盲注。'); return out('赢下盲注', null, 'check'); }
     if (bbs <= 15) {
@@ -665,7 +715,7 @@ function preflop(c) {
       why.push(`手里不到 ${ch(15 * bb)} 筹码时只全下或弃牌。前面没人入池，在 ${pos} 可以全下大约前 ${x.toFixed(0)}% 的手牌。`);
       return topPct(x).has(k) ? shove() : fold();
     }
-    const set = RSET[pos], size = b === 1 ? 3 : bbs < 30 ? 2.2 : 2.5;
+    const set = loosen(RSET[pos]), size = b === 1 ? 3 : bbs < 30 ? 2.2 : 2.5;
     why.push(`前面都弃牌了。${pos} 的开池范围约前 ${(setCombos(set) / 1326 * 100).toFixed(0)}%，${k} ${set.has(k) ? '在里面' : '不在里面'}。`);
     if (!set.has(k)) return fold();
     why.push(`开池加注到 ${ch(size * bb)} 筹码${b === 1 ? `，已下的小盲 ${ch(c.sb)} 算在里面，你再补 ${ch(size * bb - c.sb)}。小盲翻后最先行动，所以开大一点` : ''}。`);
@@ -679,12 +729,12 @@ function preflop(c) {
       if (!v.has(k)) return out('过牌', null, 'check');
       return bbs <= 15 ? shove() : raiseTo((4 + n) * bb);
     }
-    const iso = RSET[PNAME[Math.min(7, b + 2)]];
+    const iso = loosen(RSET[PNAME[Math.min(7, b + 2)]]);
     if (iso.has(k)) {
       why.push(`前面 ${n} 人只是跟注，你的牌够强，加注把他们隔开。加注到的数是基础 ${ch(3 * bb)} 筹码，${n} 个溜入的人每人再加 ${ch(bb)}${b === 1 ? `，没有位置再多加 ${ch(bb)}` : ''}。`);
       return bbs <= 15 ? shove() : raiseTo((3 + n + (b === 1 ? 1 : 0)) * bb);
     }
-    if (R(SPEC).has(k) && bbs >= 40 && b <= 3) {
+    if (R(SPEC).has(k) && bbs >= 40 && b <= (f > 1 ? 5 : 3)) {
       why.push('这手牌适合多人底池便宜看翻牌，中了三条、同花或顺子能赢大底池，所以跟着溜入。');
       return out('跟注', call, 'call');
     }
@@ -694,7 +744,7 @@ function preflop(c) {
   if (c.act === 'raise') {
     const late = c.rtype === 'aggro' || (c.rpos === 'late' && c.rtype !== 'tight'), callers = c.before - 1, size = call + posted;
     const v3 = R(late ? 'TT+ AJs+ KQs AQo+' : 'QQ+ AKs AKo');
-    const bl = callers === 0 && late ? R('A5s A4s') : new Set();
+    const bl = callers > 0 ? new Set() : sty === 'aggro' ? minus(R('A2s+ K9s+ QTs+ JTs T9s 98s 87s 76s 65s'), v3) : !late ? new Set() : minus(R(sty === 'fun' ? 'A5s A4s A3s KJs QJs' : 'A5s A4s'), v3);
     why.push(`${c.rname} 位置的玩家加注${callers ? `，另有 ${callers} 人跟注` : ''}。${c.rtype === 'aggro' ? '他是激进玩家，加注范围宽，按宽范围应对。' : c.rtype === 'tight' ? '他是保守玩家，加注范围窄，按紧范围应对。' : `按${late ? '靠后' : '靠前'}位置的加注范围应对。`}`);
     if (bbs <= 20) {
       why.push(`手里不到 ${ch(20 * bb)} 筹码，面对加注只全下或弃牌，不平跟。`);
@@ -702,20 +752,23 @@ function preflop(c) {
     }
     if (v3.has(k) || bl.has(k)) {
       const m = b <= 1 ? 4 : 3;
-      why.push(v3.has(k) ? `${k} 足够强，再加注（3bet）拿价值。` : `${k} 拿来做少量诈唬再加注：手里的 A 让对手少了很多大牌组合，被跟注也能成同花或顺子。`);
+      why.push(v3.has(k) ? `${k} 足够强，再加注（3bet）拿价值。` : sty === 'aggro' ? `${k} 拿来诈唬再加注：激进风格多用同花牌反击，对手弃牌直接赢，被跟注也能成同花或顺子。` : `${k} 拿来做少量诈唬再加注：手里的 A 让对手少了很多大牌组合，被跟注也能成同花或顺子。`);
       why.push(`${b <= 1 ? '没有位置' : '有位置'}，再加注到对方加注额的 ${m} 倍${callers ? '，每多一个跟注的人再加 1 倍' : ''}。`);
       return raiseTo((m + callers) * size);
     }
     if (b === 1) { why.push('小盲翻后最先行动，面对加注只再加注或弃牌，不平跟。'); return fold(); }
     let cs = R(late ? '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 87s 76s 65s ATo+ KJo+ QJo' : '22+ ATs+ KJs+ QJs JTs T9s 98s AQo+ KQo');
     if (b === 0) cs = union(cs, R(late ? RANGES.BTN : '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 86s+ 75s+ 65s 54s ATo+ KJo+ QJo'));
+    if (f > 1) cs = loosen(cs);
     cs = minus(cs, v3);
     if (callers) cs = new Set([...cs].filter(x => x[2] !== 'o' || R('AQo+ KQo').has(x)));
     if (!cs.has(k)) { why.push(b === 0 ? '大盲跟注的价格便宜，但这手牌翻后太难打。' : '这手牌在跟注范围之外。'); return fold(); }
-    if (k[0] === k[1] && RK.indexOf(k[0]) <= 4 && c.stack < call * 15) {
-      why.push(`小对子跟注是为了中三条，需要手里筹码至少是跟注额的 15 倍，现在只有 ${ch(c.stack / call)} 倍。`);
+    const mx = B ? 12 : 15;
+    if (k[0] === k[1] && RK.indexOf(k[0]) <= 4 && c.stack < call * mx) {
+      why.push(`小对子跟注是为了中三条，需要手里筹码至少是跟注额的 ${mx} 倍${B ? '（金刚有喜钱，比平时的 15 倍放宽一点）' : ''}，现在只有 ${ch(c.stack / call)} 倍。`);
       return fold();
     }
+    if (B && k[0] === k[1]) why.push(`对子做成金刚能收喜钱 ${ch(B.q2 * payers())}，看翻牌多一点价值。`);
     why.push(callers && (k[0] === k[1] || k[2] === 's') ? '多人底池里对子、同花这类牌中牌后能赢得多，适合跟注。' : `${k} 打得过对手的部分加注范围，又不够强去再加注，跟注看翻牌。`);
     return out('跟注', call, 'call');
   }
@@ -737,27 +790,129 @@ function equity(hero, board, n, list, N = 20000) {
     step();
   });
 }
+// bonus money (喜钱): paid by everyone else at the table
+const BON = () => S.cfg.bonus ? { b27: 2.5 * S.cfg.bb, q2: 10 * S.cfg.bb, q1: 2.5 * S.cfg.bb } : null;
+const payers = () => nSeats() - 1;
+const is72 = h => keyOfCards(h[0], h[1]) === '72o';
+// bonus per payer for quads or a straight flush, by how many hole cards it uses
+function luckOf(hole, board) {
+  const B = BON();
+  if (!B || board.length < 3) return 0;
+  const cs = hole.concat(board), v = eval7(cs), cat = Math.floor(v / S20);
+  let used = 0;
+  if (cat === 7) { const q = Math.floor((v % S20) / 65536); used = hole.filter(c => rankOf(c) === q).length; }
+  else if (cat === 8) {
+    const h = v % S20, sc = [0, 0, 0, 0];
+    for (const c of cs) sc[suitOf(c)]++;
+    const fs = sc.findIndex(x => x >= 5), rs = h === 3 ? [12, 0, 1, 2, 3] : [h - 4, h - 3, h - 2, h - 1, h];
+    used = hole.filter(c => suitOf(c) === fs && rs.includes(rankOf(c))).length;
+  } else return 0;
+  return used === 2 ? B.q2 : used === 1 ? B.q1 : 0;
+}
+// expected bonus per payer by the river, over every turn and river card
+function luckEV(hole, board) {
+  if (!BON()) return 0;
+  if (board.length >= 5) return luckOf(hole, board);
+  const used = new Set(hole.concat(board)), deck = [...Array(52).keys()].filter(c => !used.has(c));
+  let t = 0, n = 0;
+  if (board.length === 4) for (const c of deck) { t += luckOf(hole, board.concat(c)); n++; }
+  else for (let i = 0; i < deck.length; i++) for (let j = i + 1; j < deck.length; j++) { t += luckOf(hole, board.concat(deck[i], deck[j])); n++; }
+  return t / n;
+}
+function share(hero, opps, board) {
+  const hs = eval7(hero.concat(board));
+  let best = -1, ties = 0;
+  for (const o of opps) { const s = eval7(o.concat(board)); if (s > best) { best = s; ties = 0; } if (s === best) ties++; }
+  return hs > best ? 1 : hs === best ? 1 / (ties + 1) : 0;
+}
+// double board: opponents hold random hands, each board wins half the pot
+function equity2(hero, A, Bd, n, N = 12000) {
+  return new Promise(res => {
+    const used = new Uint8Array(52);
+    let i = 0, eq = 0;
+    const step = () => {
+      for (let j = 0; j < 1500 && i < N; j++, i++) {
+        used.fill(0);
+        for (const c of hero.concat(A, Bd)) used[c] = 1;
+        const deck = [];
+        for (let c = 0; c < 52; c++) if (!used[c]) deck.push(c);
+        const need = 2 * n + 10 - A.length - Bd.length;
+        for (let t = 0; t < need; t++) { const r = t + ((Math.random() * (deck.length - t)) | 0); [deck[t], deck[r]] = [deck[r], deck[t]]; }
+        const opps = [];
+        let p = 0;
+        for (let k = 0; k < n; k++, p += 2) opps.push([deck[p], deck[p + 1]]);
+        const fa = A.concat(deck.slice(p, p + 5 - A.length)); p += 5 - A.length;
+        const fb = Bd.concat(deck.slice(p, p + 5 - Bd.length));
+        eq += (share(hero, opps, fa) + share(hero, opps, fb)) / 2;
+      }
+      if (i < N) setTimeout(step, 0); else res(eq / N * 100);
+    };
+    step();
+  });
+}
+// your entering record: how often you put chips in voluntarily before the flop
+function recAdj() {
+  const s = S.stats;
+  if (s.h < 20) return 1;
+  const [lo, hi] = TARGET[heroStyle()];
+  return clamp(1 - (s.v / s.h * 100 - (lo + hi) / 2) / 40, .75, 1.25);
+}
+function freqLine() {
+  const s = S.stats, sty = heroStyle(), [lo, hi] = TARGET[sty], v = s.h ? s.v / s.h * 100 : 0;
+  if (s.h < 20) return `入池记录还少（${s.h} 手）。按${TNAME[sty]}风格，入池频率（主动把筹码放进底池的手数占比）建议在 ${lo}–${hi}%，大约每 ${Math.round(200 / (lo + hi))} 手玩 1 手。记满 20 手后会按你的实际频率调整范围。`;
+  const t = `你记录的 ${s.h} 手里入池 ${v.toFixed(0)}%，${TNAME[sty]}风格的目标是 ${lo}–${hi}%`;
+  return v > hi ? `${t}，偏高，范围已经自动收紧一些，边缘牌多弃掉。` : v < lo ? `${t}，偏低，范围已经自动放宽一些，可以多玩几手。` : `${t}，在目标里面，保持这个节奏。`;
+}
+function recordPre(st) {
+  const me = T().me, d = [];
+  const add = (o, i) => { o.h = (o.h || 0) + 1; const v = st.vol.includes(i), r = (st.rz || []).includes(i); if (v) o.v = (o.v || 0) + 1; if (r) o.p = (o.p || 0) + 1; d.push([i, v, r]); };
+  add(S.stats, me);
+  for (const i of new Set(st.seen || [])) if (i !== me) add(T().seats[i], i);
+  L.recd = d; L.rec = true; save();
+}
+function unrecord(d) {
+  for (const [i, v, r] of d || []) {
+    const o = i === T().me ? S.stats : T().seats[i];
+    if (!o) continue;
+    o.h--; if (v) o.v--; if (r) o.p--;
+  }
+}
+const recText = () => { const s = S.stats, sty = heroStyle(), [lo, hi] = TARGET[sty]; return `你的风格：${TNAME[sty]}（入池目标 ${lo}–${hi}%）。入池记录：${s.h} 手里入池 ${s.v || 0} 手${s.h ? `（${(s.v / s.h * 100).toFixed(0)}%）` : ''}。`; };
 async function postflop(c) {
-  const hero = L.hole, board = L.board, n = c.opps, { pot, call, stack } = c, more = L.street < 3;
-  const k = new Set(hero.concat(board)), list = [];
-  for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
-  const E = await equity(hero, board, n, list);
+  const hero = L.hole, board = L.board, b2 = L.board2, n = c.opps, { pot, call, stack } = c, more = L.street < 3;
+  const catOf = bd => CAT[Math.floor(eval7(hero.concat(bd)) / S20)];
   const fair = 100 / (n + 1), strong = fair + (100 - fair) * .35, mid = fair + (100 - fair) * .1;
-  const cat = CAT[Math.floor(eval7(hero.concat(board)) / S20)];
-  const why = [`你现在是${cat}。假设对手拿着翻前前 35% 的手牌（看到翻牌的人通常比平均强），你对 ${n} 个对手的胜率约 ${E.toFixed(1)}%，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
-  const need = call > 0 ? call / (pot + call) * 100 : null;
+  let E, why;
+  if (b2) {
+    E = await equity2(hero, board, b2, n);
+    why = [`上面牌面你是${catOf(board)}，下面牌面你是${catOf(b2)}，两块牌面各分一半底池。炸弹局大家没挑牌就入池，对手按随机手牌算，你对 ${n} 个对手平均能分到约 ${E.toFixed(1)}% 的底池，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
+  } else {
+    const k = new Set(hero.concat(board)), list = [];
+    for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
+    E = await equity(hero, board, n, list);
+    why = [`你现在是${catOf(board)}。假设对手拿着翻前前 35% 的手牌（看到翻牌的人通常比平均强），你对 ${n} 个对手的胜率约 ${E.toFixed(1)}%，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
+  }
+  const B = BON(), P = payers(), b27 = B && is72(hero) ? B.b27 * P : 0;
+  const luckNow = B ? (luckOf(hero, board) + (b2 ? luckOf(hero, b2) : 0)) * P : 0;
+  const luckEv = B ? (luckEV(hero, board) + (b2 ? luckEV(hero, b2) : 0)) * P : 0;
+  if (b27) why.push(`你拿的是 27o，赢下这一手能收喜钱 ${ch(b27)}（每人 ${ch(B.b27)} × ${P} 人），赢牌更值钱，下注和跟注都可以松一些。`);
+  if (luckNow) why.push(`你已经做成金刚或同花顺，摊牌就能收喜钱 ${ch(luckNow)}，不管输赢都别弃牌。`);
+  else if (luckEv >= .05 * S.cfg.bb) why.push(`还有机会做成金刚或同花顺，喜钱的期望约 ${ch(luckEv)} 筹码，已经算进跟注价格。`);
+  const need = call > 0 ? Math.max(0, (call - luckEv) / (pot + call + b27)) * 100 : null;
   const out = (act, amt, cls) => ({ act, amt, cls, why, eq: E, need, title: `${STREET[L.street - 1]} · ${n} 个对手 · 底池 ${ch(pot)}` });
   const fold = () => out('弃牌', null, 'fold');
   if (!call) {
     const bet = x => x >= stack * .5 ? out('全下', stack, 'raise') : out('下注', x, 'raise');
     if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。'); return bet(pot * 2 / 3); }
     if (E >= mid && n <= 2) { why.push('略微领先，下底池 1/3 的小注拿薄价值，被加注就放弃。'); return bet(pot / 3); }
+    if (b27 && n <= 2) { why.push('27o 诈唬成功也算赢牌，对手弃牌你就收喜钱，下半池诈唬。'); return bet(pot / 2); }
     if (more && n === 1 && E >= fair * .7) { why.push('落后但还有改进机会，单挑时可以下底池 1/3 的小注半诈唬，也可以直接过牌。'); return bet(pot / 3); }
     why.push(more ? '牌力不够领先，过牌免费看下一张。' : '河牌之后没有牌了，牌力不够就过牌。');
     return out('过牌', null, 'check');
   }
-  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}，至少需要 ${need.toFixed(1)}% 的胜率。主动下注的人手牌通常更强，这里多留 5 个百分点余量。`);
-  if (call >= stack) return E >= need + 5 ? out('跟注', stack, 'call') : fold();
+  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。主动下注的人手牌通常更强，这里多留 5 个百分点余量。`);
+  if (luckNow && E < strong) return out('跟注', Math.min(call, stack), 'call');
+  if (call >= stack) return E >= need + 5 || luckNow ? out('跟注', stack, 'call') : fold();
   if (E >= strong) {
     why.push('牌力很强，加注到对方下注的 3 倍。');
     return call * 3 >= stack * .4 ? out('全下', stack, 'raise') : out('加注', call * 3, 'raise');
@@ -781,18 +936,23 @@ function drawLive() {
   $('l-fold').disabled = !L || L.over;
   const nb = $('l-next');
   nb.hidden = !L || L.over || !L.rs;
-  $('l-bluff').hidden = !L || L.over || L.street < 1;
+  const myTurn = L && !L.over && L.rs && rsNext(clone(L.rs)) === T().me, helper = myTurn && L.street >= 1 && !L.board2;
+  $('l-bluff').hidden = $('l-catch').hidden = !helper;
+  if (helper) { $('l-bluff').disabled = L.call > 0; $('l-catch').disabled = !(L.call > 0); }
+  $('l-rec').textContent = recText();
   if (L && L.rs && !L.over) nb.textContent = rsNext(clone(L.rs)) === T().me ? '我行动了，接着问' : `到${STREET[L.street]}了`;
   $('l-cfgline').textContent = cfgLine();
   const live = L && !L.over;
-  $('l-map').innerHTML = seatMap({ enabled: () => true, sel: live ? new Set(L.active) : null });
+  $('l-map').innerHTML = seatMap({ enabled: () => true, sel: live ? new Set(L.active) : null,
+    note: i => { const x = T().seats[i]; return i !== T().me && x.h >= 5 ? `<span class="bt">入池 ${(x.v / x.h * 100 || 0).toFixed(0)}%·${x.h}手</span>` : ''; } });
   $('l-hand').hidden = !S.cfg2 || live;
   $('l-redo').hidden = !S.cfg2;
-  $('l-maptip').textContent = `点座位可以改形象（包括你自己）。圆圈里的数字是翻前行动顺序，D 是庄位按钮${live ? '，亮框的是还在局里的对手' : ''}。`;
+  $('l-maptip').textContent = `点座位可以改形象（包括你自己的风格）。圆圈里的数字是翻前行动顺序，D 是庄位按钮${live ? '，亮框的是还在局里的对手' : ''}。座位下的“入池 x%”是记录到的入池频率，形象留着“不清楚”的人记满 15 手后会按它自动判断类型。`;
   if (!L) { $('l-state').innerHTML = '<p>点“新开一局”，按对话框的提问输入手牌和桌面情况，就会给出建议。</p>'; $('l-log').innerHTML = '<p class="note">这里会按街列出这一局的建议。</p>'; return; }
   $('l-state').innerHTML = `<div class="row"><span class="lab">手牌</span><div class="mini">${L.hole.map(miniCard).join('')}</div></div>
-    <div class="row"><span class="lab">公共牌</span><div class="mini">${L.board.length ? L.board.map(miniCard).join('') : '<span class="lab">还没发</span>'}</div></div>
-    <p class="lab">${L.pos} · 盲注 ${ch(L.sb ?? S.cfg.sb)}/${ch(L.bb)} · 底池 ${ch(L.pot ?? 0)} · 剩余筹码 ${ch(L.stack)}${L.over ? ' · 这一局已结束' : ''}</p>`;
+    <div class="row"><span class="lab">${L.board2 ? '上面牌面' : '公共牌'}</span><div class="mini">${L.board.length ? L.board.map(miniCard).join('') : '<span class="lab">还没发</span>'}</div></div>
+    ${L.board2 ? `<div class="row"><span class="lab">下面牌面</span><div class="mini">${L.board2.map(miniCard).join('')}</div></div>` : ''}
+    <p class="lab">${L.board2 ? '双炸弹 · ' : ''}${L.pos} · 盲注 ${ch(L.sb ?? S.cfg.sb)}/${ch(L.bb)} · 底池 ${ch(L.pot ?? 0)} · 剩余筹码 ${ch(L.stack)}${L.over ? ' · 这一局已结束' : ''}</p>`;
   $('l-log').innerHTML = `<h2>这一局的建议</h2><div class="log">${L.log.map(a => `<div class="entry">${advHTML(a)}</div>`).join('')}</div>`;
 }
 
@@ -840,10 +1000,10 @@ function drawStep() {
     }
   } else if (s.type === 'types') {
     c.tsel ??= T().me;
-    const cur1 = T().seats[c.tsel].t;
+    const cur1 = T().seats[c.tsel].t, mine = c.tsel === T().me;
     h += seatMap({ enabled: () => true, sel: new Set([c.tsel]) }) +
       `<p class="lab" style="margin:8px 0">${c.tsel === T().me ? '你自己' : `${posName(c.tsel)} 位置的玩家`}是：</p>
-      <div class="og g5">${TYPES.map(o => `<button class="ob ${cur1 === o.v ? 'on' : ''}" data-ty="${o.v}">${o.t}</button>`).join('')}</div>
+      <div class="og ${mine ? '' : 'g5'}">${(mine ? HERO_TYPES : TYPES).map(o => `<button class="ob ${cur1 === o.v ? 'on' : ''}" data-ty="${o.v}">${o.t}</button>`).join('')}</div>${mine ? `<p class="note" style="margin:6px 0 0">${HERO_SUB}</p>` : ''}
       <button class="btn pri wide" data-a="seatok">形象标好了，开始发牌</button>`;
   } else if (s.type === 'act') {
     const st = replay(c, s.k), seat = rsNext(st), me = seat === T().me, had = st.bets[seat] || 0;
@@ -901,7 +1061,7 @@ function showPanel(step, html, list) {
 }
 function showAdvice(a) {
   const list = [{ t: '我行动了，接着问', fn: continueHand }, { t: '已经弃牌', fn: foldHand }];
-  if (L.street >= 1) list.splice(1, 0, { t: '诈唬 / 抓鸡', fn: bluffHelp });
+  if (L.street >= 1 && !L.board2) list.splice(1, 0, L.call > 0 ? { t: '考虑抓鸡', fn: () => bluffHelp('catch') } : { t: '我要诈唬', fn: () => bluffHelp('bluff') });
   showPanel('建议', advHTML(a), list.concat({ t: '关闭', fn: () => dlg.close() }));
 }
 dlg.addEventListener('click', e => {
@@ -911,14 +1071,14 @@ dlg.addEventListener('click', e => {
   if (t.dataset.a === 'back') return back();
   if (t.dataset.seat != null) return seatTap(+t.dataset.seat);
   if (t.dataset.a === 'seatok') return nextStep();
-  if (t.dataset.ty) { const c = flow.ctx; T().seats[c.tsel].t = t.dataset.ty; c.tsel = mod(c.tsel + 1, nSeats()); save(); return drawStep(); }
+  if (t.dataset.ty) { const c = flow.ctx; T().seats[c.tsel].t = t.dataset.ty; if (c.tsel === T().me) S.style = t.dataset.ty; c.tsel = mod(c.tsel + 1, nSeats()); save(); return drawStep(); }
   if (t.dataset.i != null) return answer(cur[+t.dataset.i].v);
   if (t.dataset.k) return key(t.dataset.k);
   if (t.dataset.r != null) return acts[+t.dataset.r].fn();
 });
 dlg.addEventListener('close', () => { if (flow) { const f = flow; flow = null; f.res(null); } });
 
-const cfgText = p => `盲注 ${ch(p.sb)}/${ch(p.bb)}，筹码 ${ch(p.stack)}，${p.n} 人`;
+const cfgText = p => `盲注 ${ch(p.sb)}/${ch(p.bb)}，筹码 ${ch(p.stack)}，${p.n} 人${p.bonus ? '，玩喜钱' : ''}`;
 async function newHand() {
   const pr = S.presets;
   const c0 = await runFlow([
@@ -928,14 +1088,16 @@ async function newHand() {
     { key: 'bb', type: 'num', title: '大盲注是多少', when: c => c.pre == null || c.pre === 'new', def: () => S.cfg.bb },
     { key: 'stack', type: 'num', title: '你现在手里有多少筹码', sub: '下盲注之前的筹码数。', when: c => c.pre == null || c.pre === 'new', def: () => S.cfg.stack },
     { key: 'n', type: 'pick', title: '桌上几个人（包括你）', when: c => c.pre == null || c.pre === 'new', opts: () => count(3, 8), def: () => nSeats() },
+    { key: 'bonus', type: 'pick', title: '玩不玩喜钱', when: c => c.pre == null || c.pre === 'new', def: () => 1, sub: c => `喜钱由桌上其他每个人付。按大盲 ${ch(c.bb)} 算：2.5bb = ${ch(2.5 * c.bb)}，10bb = ${ch(10 * c.bb)}。`,
+      opts: () => [{ v: 1, t: '玩：27o 赢牌每人给 2.5bb；金刚、同花顺摊牌每人给 10bb（两张手牌都用上）或 2.5bb（只用上一张）' }, { v: 0, t: '不玩喜钱' }] },
     { key: 'slot', type: 'pick', title: '要保存这个牌局设置吗', when: c => c.pre == null || c.pre === 'new',
       sub: c => `${cfgText(c)}。保存后下次新开一局点一下就能用。`,
       opts: () => [...pr.map((p, i) => ({ v: i, t: `保存为设置 ${i + 1}${p ? `（替换：${cfgText(p)}）` : ''}` })), { v: 'no', t: '不保存' }] }
   ], {});
   if (!c0) return;
-  const cfg = typeof c0.pre === 'number' ? pr[c0.pre] : { sb: c0.sb, bb: c0.bb, stack: c0.stack, n: c0.n };
+  const cfg = typeof c0.pre === 'number' ? pr[c0.pre] : { sb: c0.sb, bb: c0.bb, stack: c0.stack, n: c0.n, bonus: c0.bonus };
   if (typeof c0.slot === 'number') pr[c0.slot] = { ...cfg };
-  S.cfg = { sb: cfg.sb, bb: cfg.bb, stack: cfg.stack };
+  S.cfg = { sb: cfg.sb, bb: cfg.bb, stack: cfg.stack, bonus: !!cfg.bonus };
   S.cfg2 = { ...cfg };
   S.table = { seats: Array.from({ length: cfg.n }, () => ({ t: 'unk' })), btn: 0, me: 0 };
   L = null; saveL(); drawLive();
@@ -951,14 +1113,15 @@ async function nextHand() {
   if (!ok) { T().btn = old; drawLive(); }
 }
 async function redoHand() {
-  const s0 = L?.stack0 ?? S.cfg.stack;
-  await playHand([{ key: 'stack0', type: 'num', title: '你现在手里有多少筹码', sub: '重新输入这一手，桌子、庄家和形象都不变。', def: () => s0 }], null, 0);
+  const s0 = L?.stack0 ?? S.cfg.stack, old = L;
+  if (await playHand([{ key: 'stack0', type: 'num', title: '你现在手里有多少筹码', sub: '重新输入这一手，桌子、庄家和形象都不变。', def: () => s0 }], null, 0)) unrecord(old?.recd);
 }
 async function playHand(pre, stack, base0, extra = {}) {
-  const c = await runFlow([...pre, ...HAND_STEPS, ...actSlots(40)], { base: [], ids: ['h1', 'h2'], base0, ...extra, mk() { return preRound(this.stack0 ?? stack); } });
+  const c = await runFlow([...pre, ...HAND_STEPS, ...actSlots(40)], { base: [], ids: ['h1', 'h2', 'x1', 'x2', 'x3', 'y1', 'y2', 'y3'], base0, ...extra,
+    mk() { return isBomb(this) ? bombRound(this.stack0 ?? stack) : preRound(this.stack0 ?? stack); } });
   if (!c) { save(); drawLive(); return false; }
-  const st = play(c);
-  L = { hole: [cardOf(c, 'h1'), cardOf(c, 'h2')], board: [], street: 0, sb: S.cfg.sb, bb: S.cfg.bb, stack0: st.cap, stack: st.cap - myIn(st), pot: potOf(st), pos: PRE(nSeats())[myP()], active: [], log: [], over: false };
+  const st = play(c), bomb = isBomb(c);
+  L = { hole: [cardOf(c, 'h1'), cardOf(c, 'h2')], board: bomb ? ['x1', 'x2', 'x3'].map(id => cardOf(c, id)) : [], board2: bomb ? ['y1', 'y2', 'y3'].map(id => cardOf(c, id)) : null, street: bomb ? 1 : 0, hist: [], sb: S.cfg.sb, bb: S.cfg.bb, stack0: st.cap, stack: st.cap - myIn(st), pot: potOf(st), pos: PRE(nSeats())[myP()], active: [], log: [], over: false };
   save(); afterRound(st, c.steps);
   return true;
 }
@@ -967,10 +1130,15 @@ function afterRound(st, base0 = 0) {
   const me = T().me;
   L.rs = st; L.active = st.live.filter(i => i !== me); L.pot = potOf(st); L.stack = st.cap - myIn(st);
   saveL(); drawLive();
-  if (!st.live.includes(me)) return finish('已弃牌');
   const nx = rsNext(clone(st));
+  if (L.street === 0 && !L.rec && (nx !== me || !st.live.includes(me))) recordPre(st);
+  if (!st.live.includes(me)) return finish('已弃牌');
   if (nx === me) return advise(st);
-  if (st.live.length < 2) { L.stack += potOf(st); return finish(`对手都弃牌了，你赢下底池 ${ch(potOf(st))}`); }
+  if (st.live.length < 2) {
+    const b = BON() && is72(L.hole) ? BON().b27 * payers() : 0;
+    L.stack += potOf(st) + b;
+    return finish(`对手都弃牌了，你赢下底池 ${ch(potOf(st))}${b ? `，27o 喜钱 +${ch(b)}` : ''}，现在筹码 ${ch(L.stack)}`);
+  }
   if (L.street >= 3) return showdown(st);
   return nextStreet(base0);
 }
@@ -980,7 +1148,7 @@ function preCtx(st) {
   const c = { sb: S.cfg.sb, bb: S.cfg.bb, posted: mine, stack: st.cap - mine, call: st.max - mine, pot: potOf(st), behind: hb(), before: inn.length,
     act: st.raises === 0 ? 'limp' : st.raises === 1 ? 'raise' : '3bet', mine: st.vol.includes(me) && mine > S.cfg.bb };
   const r = st.raiser;
-  if (r != null && r !== me) { c.rpos = nSeats() - 1 - pIdx(r) >= 4 ? 'early' : 'late'; c.rtype = T().seats[r].t; c.rname = posName(r); }
+  if (r != null && r !== me) { c.rpos = nSeats() - 1 - pIdx(r) >= 4 ? 'early' : 'late'; c.rtype = seatType(r); c.rname = posName(r); }
   return c;
 }
 async function advise(st) {
@@ -991,10 +1159,14 @@ async function advise(st) {
   else { showPanel('计算中', '<p>正在模拟 20,000 次发牌…</p>', []); a = await postflop({ opps: st.live.length - 1, pot, call: Math.min(call, stack), stack }); }
   // chips come in whole small blinds
   if (a.amt != null && a.act !== '全下' && a.act !== '跟注') a.amt = Math.min(stack, Math.max(S.cfg.sb, Math.round(a.amt / S.cfg.sb) * S.cfg.sb));
-  a.extra = (a.extra || '') + `<p class="note">这一轮：${st.log.join('，') || '还没人行动'}。</p>`;
-  const amt = { 弃牌: 'f', 过牌: mine, 跟注: Math.min(st.max, st.cap), 全下: st.cap }[a.act] ?? a.amt;
-  L.adv = typeof amt === 'number' ? Math.min(amt, st.cap) : amt;
+  a.extra = (a.extra || '') + `<p class="note">这一轮：${st.log.join('，') || '还没人行动'}。</p>` + (L.street === 0 ? `<p class="note">${freqLine()}</p>` : '');
+  L.adv = advAns(a, st);
   L.log.push(a); saveL(); drawLive(); showAdvice(a);
+}
+// the answer your advice stands for, to preselect it when you report your action
+function advAns(a, st) {
+  const mine = myIn(st), amt = { 弃牌: 'f', 过牌: mine, 跟注: Math.min(st.max, st.cap), 全下: st.cap, 不用诈唬: undefined }[a.act] ?? a.amt;
+  return typeof amt === 'number' ? Math.min(amt, st.cap) : amt;
 }
 async function continueHand() {
   const rs = L.rs;
@@ -1002,22 +1174,32 @@ async function continueHand() {
   if (c) afterRound(play(c), c.steps);
 }
 async function nextStreet(base0 = 0) {
-  const st = L.street, ids = st === 0 ? ['b1', 'b2', 'b3'] : ['b' + (st + 3)], prev = L.rs;
-  const c = await runFlow([...postSteps(st, ids), ...actSlots(40)], { base: L.hole.concat(L.board), ids, base0, mk: () => postRound(prev) });
+  const st = L.street, prev = L.rs, b2 = L.board2;
+  (L.hist ||= [])[st] = prev;
+  const ids = b2 ? ['b' + (st + 3), 'y' + (st + 3)] : st === 0 ? ['b1', 'b2', 'b3'] : ['b' + (st + 3)];
+  const steps = b2 ? [...cardSteps(ids[0], `上面牌面的${STREET[st]}`), ...cardSteps(ids[1], `下面牌面的${STREET[st]}`)] : postSteps(st, ids);
+  const c = await runFlow([...steps, ...actSlots(40)], { base: L.hole.concat(L.board, b2 || []), ids, base0, mk: () => postRound(prev) });
   if (!c) return;
-  L.board.push(...ids.map(id => cardOf(c, id)));
+  if (b2) { L.board.push(cardOf(c, ids[0])); b2.push(cardOf(c, ids[1])); } else L.board.push(...ids.map(id => cardOf(c, id)));
   L.street++;
   afterRound(play(c), c.steps);
 }
 async function showdown(st) {
-  const win = winnable(st), others = st.live.length - 1, side = potOf(st) - win;
-  const c = await runFlow([{ key: 'r', type: 'pick', title: '摊牌结果：你赢了吗', cols: 2,
-    sub: `底池 ${ch(potOf(st))}${side > 0 ? `，其中 ${ch(side)} 是你够不着的边池，你最多赢 ${ch(win)}` : ''}。选完会自动算出你现在的筹码。`,
-    opts: () => [{ v: 1, t: `赢了（+${ch(win)}）` }, { v: 0, t: '输了' }, ...Array.from({ length: others }, (_, k) => ({ v: 1 / (k + 2), t: `和 ${k + 1} 人平分（+${ch(win / (k + 2))}）` }))] }], {});
+  const win = winnable(st), others = st.live.length - 1, side = potOf(st) - win, B = BON(), P = payers(), b2 = L.board2;
+  const luck = B ? (luckOf(L.hole, L.board) + (b2 ? luckOf(L.hole, b2) : 0)) * P : 0, b27 = B && is72(L.hole) ? B.b27 * P : 0;
+  const opts = b2 ? [{ v: 1, t: `两块牌面都赢（+${ch(win)}）` }, { v: .75, t: `赢一块，另一块平分（+${ch(win * .75)}）` }, { v: .5, t: `赢一块（+${ch(win / 2)}）` }, { v: .25, t: `一块平分（+${ch(win / 4)}）` }, { v: 0, t: '都输了' }]
+    : [{ v: 1, t: `赢了（+${ch(win)}）` }, { v: 0, t: '输了' }, ...Array.from({ length: others }, (_, k) => ({ v: 1 / (k + 2), t: `和 ${k + 1} 人平分（+${ch(win / (k + 2))}）` }))];
+  const c = await runFlow([
+    { key: 'r', type: 'pick', title: '摊牌结果：你赢了吗', cols: 2, opts: () => opts,
+      sub: `底池 ${ch(potOf(st))}${side > 0 ? `，其中 ${ch(side)} 是你够不着的边池，你最多赢 ${ch(win)}` : ''}。${luck ? `你摊出金刚或同花顺，喜钱 +${ch(luck)} 会自动加上。` : ''}${b27 ? `赢了的话 27o 喜钱 +${ch(b27)} 会自动加上。` : ''}选完会自动算出你现在的筹码。` },
+    { key: 'pay', type: 'pick', title: '别人有喜钱吗', when: () => !!B, sub: '有人摊出金刚、同花顺，或者拿 27o 赢了，你要付他喜钱。',
+      opts: () => [{ v: 0, t: '没有' }, { v: B.b27 + 1e-9, t: `有人 27o 赢了（你付 ${ch(B.b27)}）` }, { v: B.q2, t: `有人金刚或同花顺，两张手牌都用上（你付 ${ch(B.q2)}）` }, { v: B.q1, t: `有人金刚或同花顺，只用上一张手牌（你付 ${ch(B.q1)}）` }] }
+  ], {});
   if (!c) return;
-  const got = Math.round(win * c.r * 100) / 100;
-  L.stack += got;
-  finish(c.r === 1 ? `摊牌赢了，拿回 ${ch(got)}，现在筹码 ${ch(L.stack)}` : c.r === 0 ? `摊牌输了，现在筹码 ${ch(L.stack)}` : `摊牌平分，拿回 ${ch(got)}，现在筹码 ${ch(L.stack)}`);
+  const got = Math.round(win * c.r * 100) / 100, pay = Math.round((c.pay || 0) * 100) / 100, bonus = luck + (c.r > 0 ? b27 : 0) - pay;
+  L.stack += got + bonus;
+  const bt = bonus ? `，喜钱 ${bonus > 0 ? '+' : ''}${ch(bonus)}` : '';
+  finish(`${c.r === 1 ? '摊牌赢了' : c.r === 0 ? '摊牌输了' : '摊牌赢了一部分'}${got ? `，拿回 ${ch(got)}` : ''}${bt}，现在筹码 ${ch(L.stack)}`);
 }
 function finish(text) {
   if (!L || L.over) return;
@@ -1030,6 +1212,17 @@ $('l-hand').addEventListener('click', nextHand);
 $('l-fold').addEventListener('click', foldHand);
 $('l-next').addEventListener('click', resume);
 $('l-redo').addEventListener('click', redoHand);
+async function resetAll() {
+  const c = await runFlow([{ key: 'r', type: 'pick', title: '全局刷新：删除全部牌桌设定吗',
+    sub: '会删除两套保存的牌局设置、当前牌桌（座位、庄家、每个人的形象和入池记录）和这一手，然后重新设置。删除后不能恢复。',
+    opts: () => [{ v: 'keep', t: '删除，保留我自己的入池记录和风格' }, { v: 'all', t: '全部删除，包括我的入池记录' }, { v: 'no', t: '不删了' }] }], {});
+  if (!c || c.r === 'no') return dlg.close();
+  S.presets = [null, null]; S.cfg2 = null; S.cfg = clone(DEF.cfg); S.table = clone(DEF.table);
+  if (c.r === 'all') { S.stats = { h: 0, v: 0, p: 0 }; S.style = 'fun'; }
+  L = null; saveL(); drawLive();
+  newHand();
+}
+$('l-reset').addEventListener('click', resetAll);
 
 // bluff and bluff-catch helper: board texture, blockers, opponent type and price
 function texture(board, hole) {
@@ -1052,44 +1245,42 @@ function texture(board, hole) {
 }
 const TYPE_B = [{ v: 'station', t: '跟注站：什么都跟，很少弃牌' }, { v: 'aggro', t: '激进：喜欢反击' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '紧弱：没大牌就弃' }, { v: 'unk', t: '不清楚' }];
 const TYPE_C = [{ v: 'station', t: '跟注站：被动，很少主动下注' }, { v: 'aggro', t: '激进：常常下注施压' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '很紧：下注基本就是有牌' }, { v: 'unk', t: '不清楚' }];
-const BLUFF_STEPS = [
-  { key: 'mode', type: 'pick', title: '你想问哪一种', opts: () => [{ v: 'bluff', t: '没人下注，我想诈唬' }, { v: 'catch', t: '对手下注了，我要不要抓鸡' }] },
-  { key: 'who', type: 'seats', title: '谁下的注', when: c => c.mode === 'catch' && L.active.length > 1, can: (c, i) => L.active.includes(i), sub: '点下注的那个人。' },
-  { key: 'type', type: 'pick', title: '对手是什么类型', sub: '牌桌图上还没标这个对手的形象。选完会记到他身上，下次不用再问。',
-    when: c => c.mode === 'bluff' ? !actTypes().length : (T().seats[bettor(c)]?.t ?? 'unk') === 'unk', opts: c => c.mode === 'bluff' ? TYPE_B : TYPE_C },
-  { key: 'pfr', type: 'pick', title: '你是翻前最后加注的人吗', when: c => c.mode === 'bluff', opts: () => [{ v: 1, t: '是' }, { v: 0, t: '不是' }] },
-  { key: 'pos', type: 'pick', title: '这条街谁先行动', when: c => c.mode === 'bluff', opts: () => [{ v: 'ip', t: '对手先行动，已经过牌给我' }, { v: 'oop', t: '我先行动' }] },
-  { key: 'line', type: 'pick', title: '对手前面几条街怎么打的', when: c => c.mode === 'bluff',
-    opts: () => [{ v: 'passive', t: '一直过牌' }, { v: 'call', t: '跟注过我的下注' }, { v: 'agg', t: '主动下注或加注过' }] },
-  { key: 'line', type: 'pick', title: '对手这一手怎么打的', when: c => c.mode === 'catch',
-    opts: () => [{ v: 'barrel', t: '每条街都在下注' }, { v: 'delay', t: '前面过牌，这条街突然下注' }, { v: 'probe', t: '前面跟注，这条街突然领先下注' }, { v: 'raise', t: '加注了我的下注' }] },
-  { key: 'pot', type: 'num', title: '对手下注前底池有多少', when: c => c.mode === 'catch', def: () => L.call ? L.pot - L.call : L.pot },
-  { key: 'bet', type: 'num', title: '你要跟多少', when: c => c.mode === 'catch', def: () => L.call || undefined },
-  { key: 'pot', type: 'num', title: '现在底池有多少', when: c => c.mode === 'bluff', def: () => L.pot },
-  { key: 'stack', type: 'num', title: '你手里还剩多少筹码', def: () => L.stack }
-];
-const actTypes = () => L.active.map(i => T().seats[i]?.t).filter(t => t && t !== 'unk');
-const bettor = c => c.who ?? L.active[0];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const pc = x => (x * 100).toFixed(0) + '%';
-async function bluffHelp() {
-  const c = await runFlow(BLUFF_STEPS, {});
-  if (!c) return;
-  c.opps = Math.max(1, L.active.length);
-  const save1 = i => { if (c.type && i != null && T().seats[i]) { T().seats[i].t = c.type; save(); } };
-  if (c.mode === 'bluff') { if (L.active.length === 1) save1(L.active[0]); c.type ??= ['station', 'normal', 'aggro', 'tight'].find(t => actTypes().includes(t)); }
-  else { const b = bettor(c); save1(b); c.type ??= T().seats[b]?.t ?? 'unk'; }
+// everything the helpers need comes from the recorded actions of this hand
+async function bluffHelp(mode) {
+  const st = L.rs, me = T().me, opps = st.live.filter(i => i !== me), H = L.hist || [], prev = H.slice(1), facts = [];
+  const c = { mode, stack: st.cap - myIn(st), opps: opps.length, b27: BON() && is72(L.hole) ? BON().b27 * payers() : 0 };
+  const nm = i => `${posName(i)}（${TNAME[seatType(i)]}${T().seats[i].t === 'unk' && seatType(i) !== 'unk' ? '，按入池记录判断' : ''}）`;
+  if (mode === 'bluff') {
+    c.pot = potOf(st);
+    c.pfr = H[0]?.raiser === me ? 1 : 0;
+    c.pos = opps.every(i => st.seen?.includes(i)) ? 'ip' : 'oop';
+    c.line = prev.some(h => h.raiser != null && h.raiser !== me && opps.includes(h.raiser)) ? 'agg' : prev.some(h => h.raiser === me && opps.some(i => h.vol.includes(i))) ? 'call' : 'passive';
+    const order = ['station', 'aggro', 'unk', 'normal', 'tight'], types = opps.map(seatType);
+    c.type = order.find(t => types.includes(t)) ?? 'unk';
+    facts.push(`${c.pfr ? '你是翻前最后加注的人' : '翻前最后加注的不是你'}；${c.pos === 'ip' ? '对手这条街已经过牌给你' : '你先行动'}；对手前面${{ agg: '主动下注或加注过', call: '跟注过你的下注', passive: '一直没有主动下注' }[c.line]}。对手：${opps.map(nm).join('、')}。`);
+  } else {
+    const b = st.raiser;
+    c.bet = st.max - myIn(st); c.pot = potOf(st) - c.bet; c.type = seatType(b);
+    c.line = myIn(st) > 0 ? 'raise' : !prev.length ? (H[0]?.raiser === b ? 'barrel' : 'probe') : prev.every(h => h.raiser === b) ? 'barrel' : prev.at(-1).vol.includes(b) ? 'probe' : 'delay';
+    facts.push(`下注的是 ${nm(b)}，${{ raise: '他加注了你的下注', barrel: '他从翻前加注起每条街都在下注', probe: '他前面跟注，这条街领先下注', delay: '他前面过牌，这条街突然下注' }[c.line]}。`);
+  }
   showPanel('计算中', '<p>正在估计你的牌力…</p>', []);
-  const tx = texture(L.board, L.hole), river = L.street === 3, n = c.mode === 'bluff' ? c.opps : 1;
+  if (!dlg.open) dlg.showModal();
+  const tx = texture(L.board, L.hole), river = L.street === 3, n = mode === 'bluff' ? c.opps : 1;
   const k = new Set(L.hole.concat(L.board)), list = [];
   for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
   const eq = await equity(L.hole, L.board, n, list) / 100;
   const cat = CAT[Math.floor(eval7(L.hole.concat(L.board)) / S20)];
-  const a = c.mode === 'bluff' ? bluffAdvice(c, tx, eq, cat, river) : catchAdvice(c, tx, eq, cat, river);
+  const a = mode === 'bluff' ? bluffAdvice(c, tx, eq, cat, river) : catchAdvice(c, tx, eq, cat, river);
+  a.why.unshift('根据这一手记录的动作：' + facts.join(''));
+  if (c.b27) a.why.push(`你拿 27o，赢下这一手另有喜钱 ${ch(c.b27)}，已经算进去了。`);
+  L.adv = advAns(a, st);
   L.log.push(a); saveL(); drawLive(); showAdvice(a);
 }
 function bluffAdvice(c, tx, eq, cat, river) {
-  const P = c.pot, why = [], st = STREET[L.street - 1];
+  const P = c.pot, W = P + (c.b27 || 0), why = [], st = STREET[L.street - 1];
   let f0 = { station: .25, aggro: .38, normal: .45, tight: .6, unk: .42 }[c.type];
   const adj = [];
   if (c.pfr && !tx.wet && tx.high) { f0 += .08; adj.push('你是翻前加注者，牌面高张又干燥，对手很难相信你没有大牌'); }
@@ -1103,10 +1294,10 @@ function bluffAdvice(c, tx, eq, cat, river) {
   const real = river ? 1 : .8, sizes = [[1 / 3, '1/3 池'], [1 / 2, '半池'], [2 / 3, '2/3 池'], [1, '满池'], [1.5, '1.5 倍池']];
   const rows = sizes.map(([s, t]) => {
     const B = Math.min(P * s, c.stack), f1 = clamp(f0 + .12 * (s - .66), .05, .9), F = f1 ** c.opps;
-    const ev = F * P + (1 - F) * (river ? -B : (eq * (P + 2 * B) - B) * real);
+    const ev = F * W + (1 - F) * (river ? -B : (eq * (W + 2 * B) - B) * real);
     return { t, B, need: B / (P + B), F, ev };
   });
-  const best = rows.reduce((x, y) => y.ev > x.ev ? y : x), checkEv = eq * P * real;
+  const best = rows.reduce((x, y) => y.ev > x.ev ? y : x), checkEv = eq * W * real;
   why.push(`你现在是${cat}，对 ${c.opps} 个对手的胜率约 ${pc(eq)}。弃牌率按最难弃牌的对手（${TNAME[c.type]}）估计。${adj.length ? adj.join('。') + '。' : ''}`);
   if (c.opps > 1) why.push(`有 ${c.opps} 个对手时要所有人都弃牌才算诈唬成功，成功率按每人弃牌率的 ${c.opps} 次方算，所以多人底池很少诈唬。`);
   const extra = `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>下注</th><th>筹码</th><th>需要弃牌</th><th>估计弃牌</th><th>期望</th></tr></thead><tbody>${rows.map(r => `<tr${r === best ? ' style="color:var(--brass)"' : ''}><td>${r.t}</td><td>${ch(r.B)}</td><td>${pc(r.need)}</td><td>${pc(r.F)}</td><td>${r.ev >= 0 ? '+' : ''}${ch(r.ev)}</td></tr>`).join('')}</tbody></table></div>
@@ -1122,7 +1313,7 @@ function bluffAdvice(c, tx, eq, cat, river) {
 }
 function catchAdvice(c, tx, eq, cat, river) {
   const P = c.pot, B = c.bet, s = B / P, why = [], st = STREET[L.street - 1];
-  const need = B / (P + 2 * B);
+  const need = B / (P + 2 * B + (c.b27 || 0));
   let bl = s / (1 + 2 * s) * (river ? 1 : L.street === 2 ? 1.3 : 1.5);
   const f = [];
   const tf = { station: .5, aggro: 1.5, normal: .8, tight: .4, unk: .8 }[c.type];
@@ -1135,7 +1326,7 @@ function catchAdvice(c, tx, eq, cat, river) {
   if (tx.missed && c.line !== 'probe') { bl *= 1.15; f.push('同花听牌没中，对手手里有落空听牌的可能'); }
   if (tx.nutBlock || tx.topBlock) { bl *= 1.15; f.push('你手里的牌挡掉了对手一部分大牌组合，剩下的里面诈唬占比更高'); }
   if (tx.bluffBlock) { bl *= .85; f.push('你手里有落空同花那个花色的牌，挡掉了对手的部分诈唬组合'); }
-  if (L.opps > 1) { bl *= .7; f.push('后面还有别的玩家，下注面对多人时诈唬更少'); }
+  if (c.opps > 1) { bl *= .7; f.push('后面还有别的玩家，下注面对多人时诈唬更少'); }
   bl = clamp(bl, .02, .7);
   const wb = eq >= .2 ? .95 : .6, wv = eq >= .55 ? .3 : eq >= .4 ? .15 : .05, win = bl * wb + (1 - bl) * wv;
   why.push(`你现在是${cat}，对一般范围的胜率约 ${pc(eq)}。`);
@@ -1149,13 +1340,15 @@ function catchAdvice(c, tx, eq, cat, river) {
   why.push(`估计赢的比例 ${pc(win)} 低于需要的 ${pc(need)}，这次放弃。`);
   return out('弃牌', null, 'fold');
 }
-$('l-bluff').addEventListener('click', bluffHelp);
+$('l-bluff').addEventListener('click', () => bluffHelp('bluff'));
+$('l-catch').addEventListener('click', () => bluffHelp('catch'));
 
 // player profiles and player count
 async function editType(i, fromPanel) {
-  const c = await runFlow([{ key: 't', type: 'pick', title: i === T().me ? '你自己的形象' : `${posName(i)} 位置的玩家是什么类型`, opts: () => TYPES, def: () => T().seats[i].t }], {});
+  const mine = i === T().me;
+  const c = await runFlow([{ key: 't', type: 'pick', title: mine ? '你自己的风格' : `${posName(i)} 位置的玩家是什么类型`, sub: mine ? HERO_SUB : undefined, opts: () => mine ? HERO_TYPES : TYPES, def: () => T().seats[i].t }], {});
   if (!c) return;
-  T().seats[i].t = c.t; save(); drawLive();
+  T().seats[i].t = c.t; if (mine) S.style = c.t; save(); drawLive();
   if (fromPanel) editPanel(); else dlg.close();
 }
 function editPanel() {
