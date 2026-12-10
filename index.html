@@ -1139,6 +1139,7 @@ dlg.addEventListener('click', e => {
   if (t.dataset.seat != null) return seatTap(+t.dataset.seat);
   if (t.dataset.a === 'seatok') return nextStep();
   if (t.dataset.ty) { const c = flow.ctx; T().seats[c.tsel].t = t.dataset.ty; if (c.tsel === T().me) S.style = t.dataset.ty; c.tsel = mod(c.tsel + 1, nSeats()); save(); return drawStep(); }
+  if ((t.dataset.i != null || t.dataset.k) && !flow) return; // a stale tap after the flow ended
   if (t.dataset.i != null) return answer(cur[+t.dataset.i].v);
   if (t.dataset.k) return key(t.dataset.k);
   if (t.dataset.r != null) return acts[+t.dataset.r].fn();
