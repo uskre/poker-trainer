@@ -174,7 +174,7 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
     <p class="lab" id="l-cfgline"></p>
     <p class="lab" id="l-rec"></p>
     <div id="l-state"></div>
-    <p class="note">建议来自简化规则：翻前用 6–8 人桌 100bb 现金局的常见范围，翻后用胜率对比底池赔率。它不是解算器输出，适合练习和复盘时对照。</p>
+    <p class="note">建议来自规则，不是现场解算：翻前范围取自 6 人桌 100bb 的解算器图表；翻后按对手动作和下注大小估计他的范围，再结合胜率、底池赔率和最小防守频率给出动作。这些规则对照自己解出的单挑局面调过参数，适合练习和复盘时对照。</p>
   </div>
   <div class="panel">
     <h2>牌桌</h2>
@@ -223,7 +223,7 @@ dialog::backdrop{background:rgba(0,18,10,.72)}
   </div>
   <div class="rgwrap">
     <div><div class="grid" id="grid"></div>
-      <p class="note">对角线是对子，右上是同花（s），左下是不同花（o）。范围是 100bb 现金局常见的开池基线，属近似值，不是解算器输出。8 人桌从 UTG 开始，7 人桌从 UTG+1 开始，6 人桌从 LJ 开始（LJ 就是 6 人桌的 UTG，HJ 就是 MP）。</p></div>
+      <p class="note">对角线是对子，右上是同花（s），左下是不同花（o）。范围是 100bb 现金局的开池基线：LJ 到 SB 取自 6 人桌解算器图表里每手牌的多数动作，UTG、UTG+1 是 8 人桌按此收紧的估计值。8 人桌从 UTG 开始，7 人桌从 UTG+1 开始，6 人桌从 LJ 开始（LJ 就是 6 人桌的 UTG，HJ 就是 MP）。</p></div>
     <div class="panel info" id="info"></div>
   </div>
 </div></section>
@@ -335,11 +335,22 @@ function topPct(x) {
 const RANGES = {
   UTG: '77+ A9s+ A5s KTs+ QTs+ JTs T9s AJo+ KQo',
   'UTG+1': '66+ A7s+ A5s A4s KTs+ QTs+ JTs T9s 98s ATo+ KJo+',
-  LJ: '66+ A2s+ KTs+ QTs+ JTs T9s 98s ATo+ KJo+ QJo',
-  HJ: '44+ A2s+ K9s+ Q9s+ J9s+ T9s 98s 87s 76s A9o+ KTo+ QTo+ JTo',
-  CO: '22+ A2s+ K6s+ Q8s+ J8s+ T8s+ 97s+ 86s+ 76s 65s 54s A7o+ A5o K9o+ Q9o+ J9o+ T9o',
-  BTN: '22+ A2s+ K2s+ Q4s+ J6s+ T6s+ 96s+ 85s+ 75s+ 64s+ 53s+ 43s A2o+ K8o+ Q8o+ J8o+ T8o+ 98o 87o',
-  SB: '22+ A2s+ K4s+ Q6s+ J7s+ T7s+ 97s+ 86s+ 75s+ 65s 54s A4o+ K9o+ Q9o+ J9o+ T9o'
+  // LJ to SB: majority action of a 6-max 100bb 2.5x solver chart (DEEPFOLD-SOLVER gto_output, 6max_100bb_2_5x_500rake)
+  LJ: '66+ A2s+ ATo+ K8s+ KJo+ Q9s+ QJo JTs T9s',
+  HJ: '55+ A2s+ ATo+ K5s+ KTo+ Q8s+ QTo+ J9s+ T9s',
+  CO: '44+ A2s+ A8o+ A5o K3s+ KTo+ Q6s+ QTo+ J8s+ JTo T8s+ 97s+ 87s 76s',
+  BTN: '22+ A2s+ A4o+ K2s+ K8o+ Q3s+ Q9o+ J5s+ J9o+ T6s+ T8o+ 96s+ 86s+ 75s+ 65s 54s',
+  SB: '22+ A2s+ A4o+ K2s+ K8o+ Q2s+ Q9o+ J4s+ J9o+ T6s+ T8o+ 96s+ 98o 85s+ 75s+ 64s+ 54s'
+};
+// answers to a late-position open and to a 3bet, from the same chart set
+const VS = {
+  bb3: '88+ ATs+ A7s A5s A4s AQo+ K9s+ KQo Q9s+ J9s+ T8s+ 98s 87s 76s 65s 54s',
+  bbCall: '22+ A2s+ A7o+ A5o K2s+ K9o+ Q2s+ Q9o+ J2s+ J9o+ T5s+ T9o 96s+ 85s+ 74s+ 63s+ 52s+ 42s+',
+  sb3: '66+ A7s+ A5s A4s AJo+ K9s+ KJo+ Q9s+ J9s+ T8s+',
+  ip3: '99+ AJs+ A9s A8s A7s A5s A4s A3s ATo+ K9s+ KJo+ Q9s+ JTs',
+  ipCall: '66+ ATs+ QTs',
+  v4: 'QQ+ AKs AKo',
+  v3Call: '44+ A3s+ AJo+ K8s+ K6s KJo+ Q9s+ J9s+ T8s+ 98s 87s 76s 65s 54s'
 };
 const POS = Object.keys(RANGES), RSET = {};
 for (const p of POS) RSET[p] = parseRange(RANGES[p]);
@@ -750,22 +761,25 @@ function preflop(c) {
   }
   if (c.act === 'raise') {
     const late = c.rtype === 'aggro' || c.rtype === 'fun' || (c.rpos === 'late' && c.rtype !== 'tight'), callers = c.before - 1, size = call + posted;
-    const v3 = R(late ? 'TT+ AJs+ KQs AQo+' : 'QQ+ AKs AKo');
-    const bl = callers > 0 ? new Set() : sty === 'aggro' ? minus(R('A2s+ K9s+ QTs+ JTs T9s 98s 87s 76s 65s'), v3) : !late ? new Set() : minus(R(sty === 'fun' ? 'A5s A4s A3s KJs QJs' : 'A5s A4s'), v3);
+    // heads-up against a late open: the chart answer for your seat (big blind, small blind, or in position)
+    const hu = late && !callers, c3 = hu ? R(b === 0 ? VS.bb3 : b === 1 ? VS.sb3 : VS.ip3) : null;
+    const v3 = hu ? new Set([...c3].filter(x => R('TT+ AQs+ KQs AKo').has(x))) : R(late ? 'TT+ AJs+ KQs AQo+' : 'QQ+ AKs AKo');
+    const extra = sty === 'aggro' ? R('A2s+ K9s+ QTs+ JTs T9s 98s 87s 76s 65s') : sty === 'fun' && late ? R('A5s A4s A3s KJs QJs') : new Set();
+    const bl = callers > 0 ? new Set() : minus(union(c3 || new Set(), extra), v3);
     why.push(`${c.rname} 位置的玩家加注${callers ? `，另有 ${callers} 人跟注` : ''}。${c.rtype === 'aggro' ? '他是激进玩家，加注范围宽，按宽范围应对。' : c.rtype === 'fun' ? '他是娱乐玩家，入池和加注都偏松，按宽范围应对。' : c.rtype === 'tight' ? '他是保守玩家，加注范围窄，按紧范围应对。' : `按${late ? '靠后' : '靠前'}位置的加注范围应对。`}`);
     if (bbs <= 20) {
       why.push(`手里不到 ${ch(20 * bb)} 筹码，面对加注只全下或弃牌，不平跟。`);
       return union(v3, R(bbs <= 12 ? '77+ ATs+ AJo+ KQs' : '99+ AJs+ AQo+')).has(k) ? shove() : fold();
     }
     if (v3.has(k) || bl.has(k)) {
-      const m = b <= 1 ? 4 : 3;
-      why.push(v3.has(k) ? `${k} 足够强，再加注（3bet）拿价值。` : sty === 'aggro' ? `${k} 拿来诈唬再加注：激进风格多用同花牌反击，对手弃牌直接赢，被跟注也能成同花或顺子。` : `${k} 拿来做少量诈唬再加注：手里的 A 让对手少了很多大牌组合，被跟注也能成同花或顺子。`);
+      const m = b <= 1 ? 4.4 : 3.4;
+      why.push(v3.has(k) ? `${k} 足够强，再加注（3bet）拿价值。` : sty === 'aggro' && !c3?.has(k) ? `${k} 拿来诈唬再加注：激进风格多用同花牌反击，对手弃牌直接赢，被跟注也能成同花或顺子。` : `${k} 用来做诈唬再加注：被跟注时能成同花、顺子，或者手里的 A、K 让对手少了大牌组合。解算器在这里也用这类牌 3bet。`);
       why.push(`${b <= 1 ? '没有位置' : '有位置'}，再加注到对方加注额的 ${m} 倍${callers ? '，每多一个跟注的人再加 1 倍' : ''}。`);
       return raiseTo((m + callers) * size);
     }
     if (b === 1) { why.push('小盲翻后最先行动，面对加注只再加注或弃牌，不平跟。'); return fold(); }
-    let cs = R(late ? '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 87s 76s 65s ATo+ KJo+ QJo' : '22+ ATs+ KJs+ QJs JTs T9s 98s AQo+ KQo');
-    if (b === 0) cs = union(cs, R(late ? RANGES.BTN : '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 86s+ 75s+ 65s 54s ATo+ KJo+ QJo'));
+    let cs = hu ? R(b === 0 ? VS.bbCall : VS.ipCall) : R(late ? '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 87s 76s 65s ATo+ KJo+ QJo' : '22+ ATs+ KJs+ QJs JTs T9s 98s AQo+ KQo');
+    if (!hu && b === 0) cs = union(cs, R(late ? VS.bbCall : '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 86s+ 75s+ 65s 54s ATo+ KJo+ QJo'));
     if (f > 1) cs = loosen(cs);
     cs = minus(cs, v3);
     if (callers) cs = new Set([...cs].filter(x => x[2] !== 'o' || R('AQo+ KQo').has(x)));
@@ -776,10 +790,21 @@ function preflop(c) {
       return fold();
     }
     if (B && k[0] === k[1]) why.push(`对子做成金刚能收喜钱 ${ch(B.q2 * payers())}，看翻牌多一点价值。`);
-    why.push(callers && (k[0] === k[1] || k[2] === 's') ? '多人底池里对子、同花这类牌中牌后能赢得多，适合跟注。' : `${k} 打得过对手的部分加注范围，又不够强去再加注，跟注看翻牌。`);
+    why.push(callers && (k[0] === k[1] || k[2] === 's') ? '多人底池里对子、同花这类牌中牌后能赢得多，适合跟注。' : b === 0 && hu ? `大盲已经下了 ${ch(posted)}，跟注只要再补 ${ch(call)} 就能看翻牌，价格便宜，${k} 有足够的胜率和成牌机会。` : `${k} 打得过对手的部分加注范围，又不够强去再加注，跟注看翻牌。`);
     return out('跟注', call, 'call');
   }
-  why.push(c.mine ? '你加注之后有人再加注（3bet），只用很强的牌继续。' : '前面已经有人加注又有人再加注，只用很强的牌继续。');
+  if (c.mine) {
+    // you opened and someone 3bet: chart answer for an opener facing a 3bet; out of position calls fewer hands
+    const oop = b <= 1 || !c.rblind, v4 = R(VS.v4);
+    let cs = R(VS.v3Call);
+    if (oop) cs = new Set([...cs].filter(x => (x[2] !== 'o' || x === 'AQo') && !R('55 44 54s 65s 76s 87s 98s').has(x)));
+    why.push(`你加注之后有人再加注（3bet）。${oop ? '翻后你没有位置，跟注范围比有位置时窄，去掉不同花的牌和小同花连张。' : '翻后你有位置，可以多跟一些同花牌和对子。'}`);
+    if (v4.has(k)) { why.push(`${k} 是最强的一批牌，再加注（4bet）拿价值。`); return bbs <= 60 ? shove() : raiseTo(2.2 * (call + posted)); }
+    if (cs.has(k) && c.stack >= call * 6) { why.push(`${k} 打得过对方 3bet 范围里的诈唬和一部分价值牌，跟注看翻牌。`); return out('跟注', call, 'call'); }
+    why.push(cs.has(k) ? '剩下的筹码太少，跟注之后翻牌很难打，弃牌。' : '这手牌在面对 3bet 的继续范围之外，弃牌。');
+    return fold();
+  }
+  why.push('前面已经有人加注又有人再加注，只用很强的牌继续。');
   if (R('KK+').has(k)) return raiseTo(2.3 * (call + posted));
   if (R('QQ AKs AKo').has(k)) return bbs <= 60 ? shove() : out('跟注', call, 'call');
   if (R('JJ TT AQs').has(k) && call <= c.stack * .1 && b !== 1) { why.push('跟注价格不到筹码的一成，可以跟一次看翻牌。'); return out('跟注', call, 'call'); }
@@ -850,7 +875,18 @@ function startPct(i, act) {
   const t = seatType(i), m = PRE_MULT[act === 'call' ? 'call' : 'raise'][t] ?? 1;
   return [Math.round(clamp(base * m, 2, 85)), m !== 1 ? `按${TNAME[t]}形象` : ''];
 }
-const POST_ACT = { check: ['过牌', 1, 0], call: ['跟注', .75, 0], bet: ['下注', .55, .08], raise: ['加注', .25, .05], reraise: ['再加注', .12, .03] }; // [name, strongest share kept, weakest share kept as bluffs]
+const POST_ACT = { check: '过牌', call: '跟注', bet: '下注', raise: '加注', reraise: '再加注' };
+// how much of a range survives an action on street s (1 flop, 2 turn, 3 river), by bet size as a share of the pot: [strongest share kept, weakest share kept as bluffs]
+// fitted to solver play: small flop bets come from most of the range, river bets are polarized with bluffs at the share that makes a bluff catcher indifferent
+function postKeep(act, s, size) {
+  if (act === 'check') return [1, 0];
+  if (act === 'call') return [clamp(1 / (1 + size) + .05, .5, .9), 0];
+  if (act === 'bet') {
+    if (s === 3) { const v = size <= .45 ? .5 : .4; return [v, v * size / (1 + size)]; }
+    return [size <= .45 ? (s === 1 ? .85 : .65) : (s === 1 ? .6 : .5), .1];
+  }
+  return act === 'raise' ? [.25, .05] : [.12, .03];
+}
 const BLUFF_X = { aggro: 2, fun: 1.2, unk: 1, normal: 1, station: .5, tight: 0 }; // bluff share by opponent type
 // hand strength on a board; a flush draw or open-ended straight draw counts like a middle pair before the river
 function strength(cb, bd) {
@@ -869,23 +905,42 @@ function narrow(list, boards, keep, bluff) {
   const top = Math.max(12, Math.ceil(sc.length * keep)), low = Math.min(sc.length - top, Math.round(sc.length * bluff));
   return sc.slice(0, top).concat(low > 0 ? sc.slice(sc.length - low) : []).map(x => x[0]);
 }
+// a player's preflop range: the chart range for his seat and action when he plays a standard game, otherwise the top share of hands for his action
+function startSet(i, a) {
+  const [x, why] = startPct(i, a), pos = posName(i), s = T().seats[i];
+  const base = (s.h || 0) >= 15 ? null : a === 'bet' && RSET[pos] ? [RSET[pos], `${pos} 开池范围`] : a === 'call' && pos === 'BB' ? [minus(R(VS.bbCall), R(VS.bb3)), '大盲跟注范围'] : null;
+  if (!base) return [topPct(x), `前 ${x}%${why ? '，' + why : ''}`];
+  const t = seatType(i), m = i === T().me ? STYLE_F[heroStyle()] : PRE_MULT[a === 'call' ? 'call' : 'raise'][t] ?? 1, n = setCombos(base[0]) / 1326 * 100;
+  if (Math.abs(m - 1) < .02) return [base[0], `${base[1]}，约前 ${n.toFixed(0)}%`];
+  const t2 = clamp(n * m, 2, 85), set = m > 1 ? union(base[0], topPct(t2)) : new Set([...base[0]].filter(k => topPct(t2).has(k)));
+  return [set, `${base[1]}按${TNAME[t] ?? '你的风格'}${m > 1 ? '放宽' : '收紧'}，约前 ${(setCombos(set) / 1326 * 100).toFixed(0)}%`];
+}
+// bet size of player i on a street, as a share of the pot before his bet
+const betSize = (h, i) => h.pot0 > 0 ? (h.bets?.[i] || 0) / h.pot0 : .5;
 function rangeFor(i) {
   const streets = (L.hist || []).slice(); streets[L.street] = L.rs;
   const dead = new Set(L.hole.concat(L.board, L.board2 || [])), steps = [];
-  let pct = 100;
+  let set = topPct(100);
   if (L.board2) steps.push('炸弹局没挑牌（随机手牌）');
-  else { const a = actOf(streets[0], i), [x, why] = startPct(i, a); pct = x; steps.push(`翻前${PRE_ACT[a][0]}（前 ${x}%${why ? '，' + why : ''}）`); }
+  else { const a = actOf(streets[0], i), [x, why] = startSet(i, a); set = x; steps.push(`翻前${PRE_ACT[a][0]}（${why}）`); }
   let list = [];
-  for (const k of topPct(pct)) for (const cb of combosOf(k)) if (!dead.has(cb[0]) && !dead.has(cb[1])) list.push(cb);
+  for (const k of set) for (const cb of combosOf(k)) if (!dead.has(cb[0]) && !dead.has(cb[1])) list.push(cb);
   for (let s = 1; s <= L.street; s++) {
     const h = streets[s];
     if (!h) continue;
-    const [t, keep, b0] = POST_ACT[actOf(h, i)], bl = b0 * BLUFF_X[seatType(i)];
+    const act = actOf(h, i), [keep, b0] = postKeep(act, s, betSize(h, i)), bl = b0 * BLUFF_X[seatType(i)];
     if (keep === 1) continue;
     list = narrow(list, [L.board, L.board2].filter(Boolean).map(bd => bd.slice(0, s + 2)), keep, bl);
-    steps.push(`${STREET[s - 1]}${t}（留下最强的 ${Math.round(keep * 100)}%${bl ? `，外加最弱的 ${Math.round(bl * 100)}% 当诈唬` : ''}）`);
+    steps.push(`${STREET[s - 1]}${POST_ACT[act]}（留下最强的 ${Math.round(keep * 100)}%${bl ? `，外加最弱的 ${Math.round(bl * 100)}% 当诈唬` : ''}）`);
   }
   return { list, steps };
+}
+// where a hand sits in a range: the share of the range it beats, ties counted half
+function rankIn(list, hole, boards) {
+  const sc = cb => Math.max(...boards.map(bd => strength(cb, bd))), mine = sc(hole);
+  let lo = 0, n = 0;
+  for (const cb of list) { const v = sc(cb); n++; if (v < mine) lo++; else if (v === mine) lo += .5; }
+  return n ? lo / n : .5;
 }
 const rangeText = (opps, R) => opps.map((i, j) => `${posName(i)}：${R[j].steps.join(' → ')}`).join('；');
 // equity against one range per opponent, on one board or two (each board half the pot)
@@ -966,8 +1021,26 @@ async function postflop(c) {
   const need = call > 0 ? Math.max(0, (call - luckEv) / (pot + call + b27)) * 100 : null;
   const out = (act, amt, cls) => ({ act, amt, cls, why, eq: E, need, title: `${STREET[L.street - 1]} · ${n} 个对手 · 底池 ${ch(pot)}` });
   const fold = () => out('弃牌', null, 'fold');
+  // where your hand sits in your own range, as the other players see it
+  const me = T().me, mine = rangeFor(me), rk = rankIn(mine.list, hero, [board, b2].filter(Boolean));
+  const ip = L.rs.order ? opps.every(i => L.rs.order.indexOf(i) < L.rs.order.indexOf(me)) : false;
+  why.push(`按你这一手的动作，你的范围是：${mine.steps.join(' → ')}。这手牌在你自己的范围里能赢过约 ${(rk * 100).toFixed(0)}% 的组合。`);
   if (!call) {
     const bet = x => x >= stack * .5 ? out('全下', stack, 'raise') : out('下注', x, 'raise');
+    const prev = L.street === 1 ? L.hist?.[0] : L.hist?.[L.street - 1], agg = prev?.rz?.length ? prev.rz[prev.rz.length - 1] : null;
+    const first = !(L.rs.seen || []).some(i => opps.includes(i));
+    if (first && agg != null && agg !== me && opps.includes(agg) && !b2) {
+      why.push(`${L.street === 1 ? '翻前' : '上一条街'}是${posName(agg)}主动${L.street === 1 ? '加注' : '下注或加注'}，你先行动，按解算器的打法先过牌给他，几乎不主动领打。牌强就等他下注后再加注，牌弱就看他过牌免费发牌。`);
+      return out('过牌', null, 'check');
+    }
+    if (!more && n === 1 && !b2) {
+      // a value bet has to beat the hands that call it: about the strongest 60% of his range against a 2/3-pot bet
+      const Ec = E >= 50 ? await equityX(hero, [board], [narrow(R[0].list, [board], .6, 0)], 6000) : 0;
+      if (rk >= .55 && Ec >= 55) { why.push(`河牌拿着自己范围里靠前的牌，对他会跟注的那部分牌（他范围里最强的约 60%）胜率仍有 ${Ec.toFixed(0)}%，下底池 2/3 拿价值。`); return bet(pot * 2 / 3); }
+      if (rk <= .12) { why.push('河牌拿着自己范围里最弱的一批牌，过牌摊牌几乎赢不了。下底池 2/3 诈唬，和价值下注的比例大约 1 比 2.5，对手不能靠全部跟注或全部弃牌占便宜。'); return bet(pot * 2 / 3); }
+      why.push(E >= 50 ? `对他整个范围你领先，但他只会用较强的牌跟注，对这部分牌你的胜率只有 ${Ec.toFixed(0)}%，下注拿不到价值，过牌摊牌。` : '河牌这手牌有一点摊牌价值，下注时比你大的牌才跟，过牌摊牌更好。');
+      return out('过牌', null, 'check');
+    }
     if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。被加注时要重新判断，对手加注的范围会强很多。'); return bet(pot * 2 / 3); }
     if (E >= mid && n <= 2) { why.push('略微领先，下底池 1/3 的小注拿薄价值，被加注就放弃。'); return bet(pot / 3); }
     if (b27 && n <= 2) { why.push('27o 诈唬成功也算赢牌，对手弃牌你就收喜钱，下半池诈唬。'); return bet(pot / 2); }
@@ -975,19 +1048,25 @@ async function postflop(c) {
     why.push(more ? '牌力不够领先，过牌免费看下一张。' : '河牌之后没有牌了，牌力不够就过牌。');
     return out('过牌', null, 'check');
   }
-  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。对手的范围已经按他的下注缩窄过，这里再多留 3 个百分点余量。`);
+  // minimum defence: against a bet of B into P, folding more than B / (P + B) of your range lets any bluff profit
+  const mdf = (pot - call) / pot, bettor = opps.find(i => (L.rs.rz || []).at(-1) === i) ?? opps[0];
+  const kx = { tight: .55, station: .7, normal: .8, unk: .8, fun: .9, aggro: 1 }[seatType(bettor)] ?? .8, defend = 1 - mdf * kx;
+  // share of equity a hand realizes: out of position on the turn the bettor's range is strong and you face another bet on the river
+  // a hand with no pair and no draw realizes much less of its equity than a pair or a draw
+  const air = more && strength(hero, board) < S20;
+  const real = !more ? 1 : air ? (ip ? .7 : .55) : ip ? .95 : L.street === 1 ? .8 : .72, margin = more ? 0 : 4;
+  // raising for value needs a hand near the top of your range; later streets need more, since the bettor's range is stronger there
+  const raiseOK = L.street === 1 ? E >= strong && rk >= .9 : L.street === 2 ? E >= 80 && rk >= .93 : E >= 90 && rk >= .95;
+  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}${b27 || luckEv ? '，加上喜钱' : ''}，至少需要 ${need.toFixed(1)}% 的胜率。${more ? `后面还有牌，${ip ? '你有位置，胜率大多能兑现' : '你没有位置，胜率只能兑现八成左右'}。` : ''}这注是底池的 ${ch(call / (pot - call) * 100)}%，按最小防守频率要继续自己范围里最强的约 ${(mdf * kx * 100).toFixed(0)}%${kx !== .8 ? `（对${TNAME[seatType(bettor)]}玩家调整过）` : ''}。`);
   if (luckNow && E < strong) return out('跟注', Math.min(call, stack), 'call');
-  if (call >= stack) return E >= need + 3 || luckNow ? out('跟注', stack, 'call') : fold();
-  if (E >= strong) {
-    why.push('对他这样下注的范围你仍然领先很多，加注到对方下注的 3 倍。');
+  if (call >= stack) return E >= need || luckNow ? out('跟注', stack, 'call') : fold();
+  if (raiseOK) {
+    why.push('这手牌在你范围的最前面，对他这样下注的范围也领先很多，加注到对方下注的 3 倍。');
     return call * 3 >= stack * .4 ? out('全下', stack, 'raise') : out('加注', call * 3, 'raise');
   }
-  if (E >= need + 3) { why.push(`胜率 ${E.toFixed(1)}% 够跟注，但不够再加注：他这样下注时比你大的牌不少，加注只会被更大的牌跟。`); return out('跟注', call, 'call'); }
-  if (more && E >= need - 8 && stack >= call * 10) {
-    why.push(`胜率差一点，但后面还有牌，手里筹码是跟注额的 ${ch(stack / call)} 倍，中牌后能多赢回来（隐含赔率），可以跟一次。`);
-    return out('跟注', call, 'call');
-  }
-  why.push(`对他这样下注的范围你只有 ${E.toFixed(1)}% 的胜率，低于需要的 ${(need + 3).toFixed(1)}%，弃牌。`);
+  if (E * real >= need + margin) { why.push(`胜率 ${E.toFixed(1)}%${real < 1 ? `，${air ? '你没成对也没听牌，胜率很难兑现，' : ''}按兑现比例折算约 ${(E * real).toFixed(1)}%` : ''}，够跟注。`); return out('跟注', call, 'call'); }
+  if (rk >= defend) { why.push(`胜率按对手范围估计偏低，但这手牌在你范围里排在前 ${((1 - rk) * 100).toFixed(0)}%，在需要继续的范围里。弃掉它对手的诈唬就稳赚，所以跟注抓诈唬。`); return out('跟注', call, 'call'); }
+  why.push(`对他这样下注的范围你只有 ${E.toFixed(1)}% 的胜率${air ? '，而且没成对也没听牌，后面很难兑现' : ''}，这手牌在你自己的范围里也排在需要继续的部分之外，弃牌。`);
   return fold();
 }
 
@@ -1218,7 +1297,7 @@ function preCtx(st) {
   const c = { sb: S.cfg.sb, bb: S.cfg.bb, posted: mine, stack: st.cap - mine, call: st.max - mine, pot: potOf(st), behind: hb(), before: inn.length,
     act: st.raises === 0 ? 'limp' : st.raises === 1 ? 'raise' : '3bet', mine: st.vol.includes(me) && mine > S.cfg.bb };
   const r = st.raiser;
-  if (r != null && r !== me) { c.rpos = nSeats() - 1 - pIdx(r) >= 4 ? 'early' : 'late'; c.rtype = seatType(r); c.rname = posName(r); }
+  if (r != null && r !== me) { c.rblind = pIdx(r) >= nSeats() - 2; c.rpos = nSeats() - 1 - pIdx(r) >= 4 ? 'early' : 'late'; c.rtype = seatType(r); c.rname = posName(r); }
   return c;
 }
 async function advise(st) {
