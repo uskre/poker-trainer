@@ -599,14 +599,25 @@ const sumBets = st => Object.values(st.bets).reduce((a, b) => a + b, 0);
 const potOf = st => st.pot0 + sumBets(st);
 const myIn = st => st.bets[T().me] || 0;
 const myAllIn = st => myIn(st) >= st.cap;
+// chips each seat has put in this hand, earlier streets included
+function totals(st) {
+  const t = { ...st.tot };
+  for (const [k, v] of Object.entries(st.bets)) t[k] = (t[k] || 0) + v;
+  return t;
+}
+// the most you can win: from each player, at most what you put in yourself (the rest is a side pot)
+function winnable(st) {
+  const t = totals(st), mine = t[T().me] || 0;
+  return Object.values(t).reduce((a, v) => a + Math.min(v, mine), 0) + st.pot0 - Object.values(st.tot || {}).reduce((a, v) => a + v, 0);
+}
 function preRound(stack0) {
   const n = nSeats(), btn = T().btn, bets = {};
   bets[mod(btn + 1, n)] = S.cfg.sb; bets[mod(btn + 2, n)] = S.cfg.bb;
-  return { order: Array.from({ length: n }, (_, p) => mod(btn + 3 + p, n)), bets, max: S.cfg.bb, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: 0, cap: stack0, log: [] };
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 3 + p, n)), bets, max: S.cfg.bb, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: 0, cap: stack0, tot: {}, log: [] };
 }
 function postRound(prev) {
   const n = nSeats(), btn = T().btn;
-  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: prev.live.slice(), acted: [], vol: [], allin: prev.allin.slice(), raises: 0, raiser: null, ptr: 0, pot0: potOf(prev), cap: prev.cap - myIn(prev), log: [] };
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: prev.live.slice(), acted: [], vol: [], allin: prev.allin.slice(), raises: 0, raiser: null, ptr: 0, pot0: potOf(prev), cap: prev.cap - myIn(prev), tot: totals(prev), log: [] };
 }
 function rsNext(st) {
   if (st.live.length < 2) return null;
@@ -960,7 +971,7 @@ function afterRound(st, base0 = 0) {
   const nx = rsNext(clone(st));
   if (nx === me) return advise(st);
   if (st.live.length < 2) { L.stack += potOf(st); return finish(`对手都弃牌了，你赢下底池 ${ch(potOf(st))}`); }
-  if (L.street >= 3) return finish(`河牌下注结束，底池 ${ch(potOf(st))}，摊牌比大小`);
+  if (L.street >= 3) return showdown(st);
   return nextStreet(base0);
 }
 const resume = () => rsNext(clone(L.rs)) === T().me ? continueHand() : afterRound(L.rs);
@@ -997,6 +1008,16 @@ async function nextStreet(base0 = 0) {
   L.board.push(...ids.map(id => cardOf(c, id)));
   L.street++;
   afterRound(play(c), c.steps);
+}
+async function showdown(st) {
+  const win = winnable(st), others = st.live.length - 1, side = potOf(st) - win;
+  const c = await runFlow([{ key: 'r', type: 'pick', title: '摊牌结果：你赢了吗', cols: 2,
+    sub: `底池 ${ch(potOf(st))}${side > 0 ? `，其中 ${ch(side)} 是你够不着的边池，你最多赢 ${ch(win)}` : ''}。选完会自动算出你现在的筹码。`,
+    opts: () => [{ v: 1, t: `赢了（+${ch(win)}）` }, { v: 0, t: '输了' }, ...Array.from({ length: others }, (_, k) => ({ v: 1 / (k + 2), t: `和 ${k + 1} 人平分（+${ch(win / (k + 2))}）` }))] }], {});
+  if (!c) return;
+  const got = Math.round(win * c.r * 100) / 100;
+  L.stack += got;
+  finish(c.r === 1 ? `摊牌赢了，拿回 ${ch(got)}，现在筹码 ${ch(L.stack)}` : c.r === 0 ? `摊牌输了，现在筹码 ${ch(L.stack)}` : `摊牌平分，拿回 ${ch(got)}，现在筹码 ${ch(L.stack)}`);
 }
 function finish(text) {
   if (!L || L.over) return;
