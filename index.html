@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>德州扑克训练台</title>
+<meta name="claude:search" content="德州扑克学习与训练工具，适合手机使用。可以选手牌和公共牌，用蒙特卡洛模拟算出对随机手牌或指定范围的胜率，查看六人桌各位置的翻前开池范围表，并用底池赔率、补牌数计算器判断跟注是否划算。界面像绿色牌桌上摆着真实扑克牌。也叫扑克胜率计算器、Poker equity calculator、range chart。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b3f29">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday study tool, calm and exact
+   IDEA a card-room table: green felt, real playing cards, brass chip accents
+   PICTURE the equity readout drawn large on the felt beside the cards
+   COLOUR felt green ground, card white, suit red, brass accent
+   TYPE Barlow Condensed for numbers and card ranks + system sans for Chinese
+   LAYOUT laptop: cards and picker left, result right; phone: cards, result, picker, options */
+:root{color-scheme:dark;--bg:#0b3f29;--felt:#0f5536;--felt2:#14683f;--line:#2b7c56;--ink:#f3f0e6;--mute:#b7cdbf;--card:#fbfaf5;--red:#d42a3c;--blk:#16181b;--brass:#e3b450;--good:#86e3ae;--bad:#ff9384;--num:"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(16px,3vw,36px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+header{background:#08301f;border-bottom:1px solid var(--line);padding-top:max(14px,env(safe-area-inset-top,0px));padding-bottom:12px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px}
+h1{font-size:clamp(24px,4vw,34px);line-height:1.05;letter-spacing:-.02em;margin:0}
+h2{font-size:20px;margin:0 0 10px}
+.tabs,.seg{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+.tabs button,.seg button,.btn{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--felt);color:var(--ink)}
+.tabs button[aria-selected=true],.seg button.on{background:var(--brass);border-color:var(--brass);color:#2a1d00;font-weight:700}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+.view{display:none}
+.view.on{display:block}
+.panel{background:var(--felt);border:1px solid var(--line);border-radius:14px;padding:16px}
+.lab{font-size:14px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.eq{display:grid;gap:16px;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"cards res" "pick opts"}
+.cards{grid-area:cards}.res{grid-area:res}.pick{grid-area:pick}.opts{grid-area:opts}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:12px}
+.row .lab{width:4.5em}
+.slots{display:flex;gap:8px;flex-wrap:wrap}
+.cd{width:58px;height:82px;border-radius:8px;border:2px dashed #5f9e80;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--num);font-weight:700;line-height:1;padding:0}
+.cd.f{background:var(--card);border:2px solid #d8d4c6;box-shadow:0 3px 0 #06261a}
+.cd .r{font-size:32px}.cd .s{font-size:26px}
+.cd.sel{border:3px solid var(--brass)}
+.cd.empty{color:#7fb69a;font-size:26px}
+.red{color:var(--red)}.blk{color:var(--blk)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.picker{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px}
+.pc{height:46px;border-radius:6px;border:1px solid #d8d4c6;background:var(--card);font-family:var(--num);font-weight:700;font-size:19px;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
+.pc small{font-size:15px}
+.pc:disabled{opacity:.18;cursor:default}
+.big{font-family:var(--num);font-weight:700;font-size:clamp(64px,10vw,104px);line-height:1;letter-spacing:-.01em;color:var(--brass);font-variant-numeric:tabular-nums}
+.sub{display:flex;flex-wrap:wrap;gap:6px 22px;margin:8px 0 14px}
+.sub b{font-family:var(--num);font-size:24px;font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:5px}
+.bar{display:grid;grid-template-columns:3.5em minmax(0,1fr) 3.6em;align-items:center;gap:8px;font-size:14px}
+.bar i{display:block;height:12px;border-radius:6px;background:var(--brass)}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.track{background:#0a4a2e;border-radius:6px}
+select,input[type=number]{min-height:44px;font-size:16px;background:#0a4a2e;border:1px solid var(--line);border-radius:10px;padding:0 10px;width:100%}
+input[type=range]{width:100%;accent-color:var(--brass);height:44px}
+.field{display:grid;gap:4px;margin-bottom:12px}
+.rg-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.rg-sum{font-family:var(--num);font-size:28px;color:var(--brass)}
+.rgwrap{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:2px;background:#08301f;padding:2px;border-radius:8px}
+.gc{aspect-ratio:1;border:0;border-radius:3px;background:#1d5a3f;color:#9fc2ad;font-family:var(--num);font-weight:600;font-size:clamp(13px,1.7vw,17px);padding:0;line-height:1}
+.gc.in{background:var(--brass);color:#2a1d00}
+.gc.pr.in{background:#f1cd76}
+.gc.pk{outline:3px solid #fff;outline-offset:-3px}
+.info .hand{font-family:var(--num);font-size:48px;line-height:1;color:var(--brass)}
+.pos{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pos span{padding:4px 10px;border-radius:12px;font-size:14px;border:1px solid var(--line)}
+.pos span.y{background:var(--brass);color:#2a1d00;border-color:var(--brass)}
+.od{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start}
+.verdict{font-size:30px;font-weight:700;margin:6px 0}
+.verdict.y{color:var(--good)}.verdict.n{color:var(--bad)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:12px;margin-top:10px}
+.kv b{display:block;font-family:var(--num);font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}
+.sec{margin-top:16px}
+.live{display:grid;gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start}
+.bigbtns{margin-bottom:14px}.bigbtns .btn{min-height:56px;font-size:18px;flex:1 1 8em}
+.btn.pri{background:var(--brass);border-color:var(--brass);color:#2a1d00;font-weight:700}
+.btn:disabled{opacity:.35;cursor:default}
+.mini{display:flex;gap:6px;flex-wrap:wrap}.mini .cd{width:42px;height:58px}.mini .cd .r{font-size:22px}.mini .cd .s{font-size:18px}
+.log{display:grid;gap:14px}.entry+.entry{border-top:1px solid var(--line);padding-top:14px}
+.act{font-size:32px;font-weight:700;line-height:1.2;margin:2px 0}
+.act .amt{font-family:var(--num);font-size:38px}
+.act.raise{color:var(--brass)}.act.call{color:var(--good)}.act.fold{color:var(--bad)}.act.check{color:var(--ink)}
+.why{margin:6px 0 0;padding-left:1.2em;font-size:15px}.why li+li{margin-top:4px}
+dialog{width:min(560px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:var(--felt);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:16px}
+dialog::backdrop{background:rgba(0,18,10,.72)}
+.dh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dh button{min-width:44px;min-height:44px;border:0;background:none;font-size:22px;color:var(--mute)}
+#d-title{font-size:22px;margin:2px 0 8px}
+.og{display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.og.g1{grid-template-columns:minmax(0,1fr)}
+.ob{min-height:56px;border-radius:10px;border:1px solid var(--line);background:#0a4a2e;font-size:18px;padding:6px 12px;text-align:center}
+.og.g1 .ob{text-align:left}
+.ob.on{outline:3px solid var(--brass);outline-offset:-3px}
+.ob:disabled{opacity:.2;cursor:default}
+.ob.pc2{background:var(--card);border-color:#d8d4c6;font-family:var(--num);font-weight:700;font-size:28px;line-height:1}
+.ob.pc2 small{display:block;font-size:16px}
+.ob.suit{font-size:44px;min-height:76px}
+.disp{font-family:var(--num);font-weight:700;font-size:46px;line-height:1.3;text-align:right;background:#0a4a2e;border:1px solid var(--line);border-radius:10px;padding:2px 14px;margin-bottom:10px;min-height:64px;font-variant-numeric:tabular-nums}
+.disp.pre{color:var(--mute)}
+.kp{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.kp button{min-height:58px;border-radius:10px;border:1px solid var(--line);background:#0a4a2e;font-family:var(--num);font-weight:700;font-size:30px}
+.kp .ok{grid-column:1/-1;background:var(--brass);border-color:var(--brass);color:#2a1d00;font-family:inherit;font-size:20px}
+.kp .ok:disabled{opacity:.35}
+.df{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.df .btn{flex:1 1 8em}
+.tbl{position:relative;aspect-ratio:1.45;margin:6px 0 4px}
+.felt-oval{position:absolute;inset:17% 13%;border-radius:50%;background:var(--felt2);border:3px solid #0a4a2e;box-shadow:inset 0 0 0 2px var(--line)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:clamp(62px,19%,96px);min-height:56px;padding:5px 2px 4px;border-radius:12px;border:1px solid var(--line);background:#0a4a2e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1.15}
+.seat b{font-family:var(--num);font-size:18px}
+.seat .ord{position:absolute;top:-8px;left:-6px;width:20px;height:20px;border-radius:50%;background:#08301f;border:1px solid var(--line);font-size:11px;line-height:18px;color:var(--mute)}
+.seat .ty{font-size:12px;padding:0 6px;border-radius:8px;white-space:nowrap}
+.ty-aggro{background:#d9534f;color:#fff}.ty-tight{background:#4f7fe0;color:#fff}.ty-station{background:#9466d1;color:#fff}.ty-normal{background:#d6ded9;color:#14301f}.ty-unk{background:#2b5f45;color:var(--mute)}.ty-me{background:var(--brass);color:#2a1d00}
+.seat.me{border-color:var(--brass)}
+.seat.on{outline:3px solid var(--brass);background:#1d6a46}
+.seat.dim{opacity:.38}
+.seat .bt{font-family:var(--num);font-size:12px;color:var(--brass);font-weight:700}
+.actb{margin:4px 0 12px}
+.actlog{font-size:14px;color:var(--mute);margin:0 0 10px}
+.seat:disabled{cursor:default}
+.dealer{position:absolute;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;background:#fff;color:#111;font:700 13px/24px var(--num);text-align:center}
+.og.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.og.g5{grid-template-columns:repeat(5,minmax(0,1fr))}.og.g5 .ob{font-size:15px;padding:6px 2px}
+.og.g2 .ob{text-align:left;font-size:16px}
+.btn.wide{width:100%;margin-top:10px}
+.livel{display:grid;gap:16px}
+@media(max-width:820px){.live{grid-template-columns:minmax(0,1fr)}.eq{grid-template-columns:minmax(0,1fr);grid-template-areas:"cards" "res" "pick" "opts"}.rgwrap,.od{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.cd{width:50px;height:72px}.cd .r{font-size:28px}.cd .s{font-size:22px}.row .lab{width:auto;flex-basis:100%}.pc{height:42px;font-size:16px}.pc small{font-size:13px}.gc .x{display:none}.tabs{width:100%}.tabs button{flex:1;padding:0 6px;white-space:nowrap;font-size:15px}table{font-size:13px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>德州扑克训练台</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-v="live">实战</button>
+    <button role="tab" data-v="equity">胜率</button>
+    <button role="tab" data-v="ranges">翻前范围</button>
+    <button role="tab" data-v="odds">底池赔率</button>
+  </nav>
+</div></header>
+
+<main>
+<section id="v-live" class="view band"><div class="wrap live">
+  <div class="livel"><div class="panel">
+    <div class="btns bigbtns">
+      <button class="btn pri" id="l-new">新开一局</button>
+      <button class="btn pri" id="l-hand" hidden>下一手</button>
+      <button class="btn" id="l-redo" hidden>刷新一局</button>
+      <button class="btn" id="l-fold">已经弃牌</button>
+      <button class="btn" id="l-next" hidden></button>
+      <button class="btn" id="l-bluff" hidden>诈唬 / 抓鸡</button>
+    </div>
+    <p class="lab" id="l-cfgline"></p>
+    <div id="l-state"></div>
+    <p class="note">建议来自简化规则：翻前用 6–8 人桌 100bb 现金局的常见范围，翻后用胜率对比底池赔率。它不是解算器输出，适合练习和复盘时对照。</p>
+  </div>
+  <div class="panel">
+    <h2>牌桌</h2>
+    <div id="l-map"></div>
+    <p class="note" id="l-maptip"></p>
+    <button class="btn" id="l-seats">修改人数</button>
+  </div></div>
+  <div class="panel" id="l-log"></div>
+</div></section>
+
+<section id="v-equity" class="view band"><div class="wrap eq">
+  <div class="panel cards">
+    <div class="row"><span class="lab">你的手牌</span><div class="slots" id="hero"></div></div>
+    <div class="row"><span class="lab">公共牌</span><div class="slots" id="board"></div></div>
+    <div class="btns">
+      <button class="btn" id="b-rnd">随机发手牌</button>
+      <button class="btn" id="b-clrb">清空公共牌</button>
+      <button class="btn" id="b-clra">全部清空</button>
+    </div>
+    <p class="note">点一个牌位，再在下面的牌里选一张。点已填的牌位可以清掉它。</p>
+  </div>
+  <div class="panel res" id="res"></div>
+  <div class="panel pick"><div class="picker" id="picker"></div></div>
+  <div class="panel opts">
+    <div class="field"><span class="lab">对手人数</span><div class="seg" id="opp-n"></div></div>
+    <div class="field"><label class="lab" for="opp-r">对手手牌范围</label>
+      <select id="opp-r">
+        <option value="rand">任意两张（随机）</option>
+        <option value="UTG">UTG 开池范围</option>
+        <option value="UTG+1">UTG+1 开池范围</option>
+        <option value="LJ">LJ 开池范围</option>
+        <option value="HJ">HJ 开池范围</option>
+        <option value="CO">CO 开池范围</option>
+        <option value="BTN">BTN 开池范围</option>
+        <option value="SB">SB 开池范围</option>
+        <option value="top">前 X% 强牌</option>
+      </select></div>
+    <div class="field" id="top-f"><label class="lab" for="top-x">前 <b id="top-v"></b>% 强牌（按 Chen 公式排序）</label><input type="range" id="top-x" min="2" max="100" step="1"></div>
+  </div>
+</div></section>
+
+<section id="v-ranges" class="view band"><div class="wrap">
+  <div class="rg-top">
+    <div class="seg" id="pos-seg"></div>
+    <div class="rg-sum" id="rg-sum"></div>
+  </div>
+  <div class="rgwrap">
+    <div><div class="grid" id="grid"></div>
+      <p class="note">对角线是对子，右上是同花（s），左下是不同花（o）。范围是 100bb 现金局常见的开池基线，属近似值，不是解算器输出。8 人桌从 UTG 开始，7 人桌从 UTG+1 开始，6 人桌从 LJ 开始（LJ 就是 6 人桌的 UTG，HJ 就是 MP）。</p></div>
+    <div class="panel info" id="info"></div>
+  </div>
+</div></section>
+
+<section id="v-odds" class="view band"><div class="wrap">
+  <div class="od">
+    <div class="panel">
+      <h2>对手下注，你要不要跟</h2>
+      <div class="field"><label class="lab" for="o-pot">下注前的底池</label><input type="number" id="o-pot" min="0" step="any" inputmode="decimal"></div>
+      <div class="field"><label class="lab" for="o-bet">对手下注（你需要跟的数）</label><input type="number" id="o-bet" min="0" step="any" inputmode="decimal"></div>
+      <div class="field"><label class="lab" for="o-eq">你的胜率 %</label><input type="number" id="o-eq" min="0" max="100" step="any" inputmode="decimal"></div>
+      <button class="btn" id="o-use">用胜率页的结果</button>
+    </div>
+    <div class="panel" id="o-res"></div>
+  </div>
+  <div class="panel sec">
+    <h2>常见下注尺度</h2>
+    <div class="scroll"><table><thead><tr><th>下注占底池</th><th>跟注所需胜率</th><th>最低防守频率</th><th>纯诈唬需对手弃牌</th></tr></thead><tbody id="o-tab"></tbody></table></div>
+    <p class="note">最低防守频率（MDF）指面对这个尺度，你至少要继续（跟或加）的手牌比例，低于它对手的任何诈唬都能直接赚钱。</p>
+  </div>
+  <div class="panel sec">
+    <h2>补牌数（outs）换算成概率</h2>
+    <div class="field"><label class="lab" for="outs">补牌数 <b id="outs-v"></b> 张，例如两头顺听牌 8 张，同花听牌 9 张</label><input type="range" id="outs" min="1" max="21" step="1"></div>
+    <div class="kv" id="outs-res"></div>
+  </div>
+</div></section>
+</main>
+
+<dialog id="dlg">
+  <div class="dh"><span class="lab" id="d-step"></span><button id="d-x" aria-label="关闭">✕</button></div>
+  <h2 id="d-title"></h2>
+  <div id="d-body"></div>
+  <div class="df" id="d-foot"></div>
+</dialog>
+
+<script>
+{
+// ENGINE START
+const RK = '23456789TJQKA', SU = ['♠', '♥', '♦', '♣'], S20 = 1 << 20;
+const rankOf = c => c >> 2, suitOf = c => c & 3;
+function straightHigh(mask) {
+  const m = (mask << 1) | ((mask >> 12) & 1);
+  for (let h = 9; h >= 0; h--) if (((m >> h) & 31) === 31) return h + 3;
+  return -1;
+}
+function topRanks(mask, n) {
+  const out = [];
+  for (let r = 12; r >= 0 && out.length < n; r--) if (mask & (1 << r)) out.push(r);
+  return out;
+}
+const pack = a => { let v = 0; for (let i = 0; i < 5; i++) v = v * 16 + (a[i] ?? 0); return v; };
+function eval7(cs) {
+  const rc = new Array(13).fill(0), sc = [0, 0, 0, 0], sm = [0, 0, 0, 0];
+  let rm = 0;
+  for (const c of cs) { const r = c >> 2, s = c & 3; rc[r]++; sc[s]++; sm[s] |= 1 << r; rm |= 1 << r; }
+  const f = sc.findIndex(n => n >= 5);
+  if (f >= 0) { const h = straightHigh(sm[f]); if (h >= 0) return 8 * S20 + h; }
+  let q = -1; const trips = [], pairs = [];
+  for (let r = 12; r >= 0; r--) { if (rc[r] === 4) q = r; else if (rc[r] === 3) trips.push(r); else if (rc[r] === 2) pairs.push(r); }
+  if (q >= 0) return 7 * S20 + pack([q, ...topRanks(rm & ~(1 << q), 1)]);
+  if (trips.length && (trips.length > 1 || pairs.length)) return 6 * S20 + pack([trips[0], Math.max(trips[1] ?? -1, pairs[0] ?? -1)]);
+  if (f >= 0) return 5 * S20 + pack(topRanks(sm[f], 5));
+  const h = straightHigh(rm);
+  if (h >= 0) return 4 * S20 + h;
+  if (trips.length) return 3 * S20 + pack([trips[0], ...topRanks(rm & ~(1 << trips[0]), 2)]);
+  if (pairs.length >= 2) return 2 * S20 + pack([pairs[0], pairs[1], ...topRanks(rm & ~(1 << pairs[0]) & ~(1 << pairs[1]), 1)]);
+  if (pairs.length) return S20 + pack([pairs[0], ...topRanks(rm & ~(1 << pairs[0]), 3)]);
+  return pack(topRanks(rm, 5));
+}
+// 169 hand classes: key like "AA", "AKs", "AKo"
+const classKey = (a, b, suited) => a === b ? RK[a] + RK[a] : RK[Math.max(a, b)] + RK[Math.min(a, b)] + (suited ? 's' : 'o');
+const keyOfCards = (c1, c2) => classKey(rankOf(c1), rankOf(c2), suitOf(c1) === suitOf(c2));
+function combosOf(key) {
+  const hi = RK.indexOf(key[0]), lo = RK.indexOf(key[1]), out = [];
+  for (let s1 = 0; s1 < 4; s1++) for (let s2 = 0; s2 < 4; s2++) {
+    if (hi === lo ? s2 <= s1 : (key[2] === 's') !== (s1 === s2)) continue;
+    out.push([hi * 4 + s1, lo * 4 + s2]);
+  }
+  return out;
+}
+const nCombos = k => k.length === 2 ? 6 : k[2] === 's' ? 4 : 12;
+function parseRange(str) {
+  const set = new Set();
+  for (const t of str.trim().split(/\s+/)) {
+    const a = RK.indexOf(t[0]), b = RK.indexOf(t[1]), plus = t.endsWith('+');
+    if (a === b) { for (let r = a; r <= (plus ? 12 : a); r++) set.add(RK[r] + RK[r]); continue; }
+    for (let r = b; r <= (plus ? a - 1 : b); r++) set.add(RK[a] + RK[r] + t[2]);
+  }
+  return set;
+}
+function chen(k) {
+  const v = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8, 10];
+  const hi = RK.indexOf(k[0]), lo = RK.indexOf(k[1]);
+  if (hi === lo) return Math.max(5, Math.ceil(v[hi] * 2));
+  const gap = hi - lo - 1;
+  let p = v[hi] + (k[2] === 's' ? 2 : 0) - (gap >= 4 ? 5 : [0, 1, 2, 4][gap]);
+  if (gap <= 1 && hi < 10) p += 1;
+  return Math.ceil(p);
+}
+const ALL = [];
+for (let a = 12; a >= 0; a--) for (let b = a; b >= 0; b--) { ALL.push(classKey(a, b, false)); if (a !== b) ALL.push(classKey(a, b, true)); }
+const BY_CHEN = [...ALL].sort((x, y) => chen(y) - chen(x) || (y.length === 2) - (x.length === 2) || RK.indexOf(y[0]) - RK.indexOf(x[0]) || RK.indexOf(y[1]) - RK.indexOf(x[1]) || (y[2] === 's') - (x[2] === 's'));
+function topPct(x) {
+  const set = new Set(); let n = 0;
+  for (const k of BY_CHEN) { if (n >= 1326 * x / 100) break; set.add(k); n += nCombos(k); }
+  return set;
+}
+// keyed by 8-max seat; a 6-max table starts at LJ, a 7-max table at UTG+1
+const RANGES = {
+  UTG: '77+ A9s+ A5s KTs+ QTs+ JTs T9s AJo+ KQo',
+  'UTG+1': '66+ A7s+ A5s A4s KTs+ QTs+ JTs T9s 98s ATo+ KJo+',
+  LJ: '66+ A2s+ KTs+ QTs+ JTs T9s 98s ATo+ KJo+ QJo',
+  HJ: '44+ A2s+ K9s+ Q9s+ J9s+ T9s 98s 87s 76s A9o+ KTo+ QTo+ JTo',
+  CO: '22+ A2s+ K6s+ Q8s+ J8s+ T8s+ 97s+ 86s+ 76s 65s 54s A7o+ A5o K9o+ Q9o+ J9o+ T9o',
+  BTN: '22+ A2s+ K2s+ Q4s+ J6s+ T6s+ 96s+ 85s+ 75s+ 64s+ 53s+ 43s A2o+ K8o+ Q8o+ J8o+ T8o+ 98o 87o',
+  SB: '22+ A2s+ K4s+ Q6s+ J7s+ T7s+ 97s+ 86s+ 75s+ 65s 54s A4o+ K9o+ Q9o+ J9o+ T9o'
+};
+const POS = Object.keys(RANGES), RSET = {};
+for (const p of POS) RSET[p] = parseRange(RANGES[p]);
+const setCombos = set => [...set].reduce((n, k) => n + nCombos(k), 0);
+// one Monte Carlo deal; returns hero share of the pot (0..1) and hero score, or null if a range could not be dealt
+function deal(hero, board, nOpp, list, used) {
+  used.fill(0);
+  for (const c of hero) used[c] = 1;
+  for (const c of board) used[c] = 1;
+  const opps = [];
+  if (list) for (let k = 0; k < nOpp; k++) {
+    let t = 0, cb;
+    do cb = list[(Math.random() * list.length) | 0]; while ((used[cb[0]] || used[cb[1]]) && ++t < 80);
+    if (t >= 80) return null;
+    used[cb[0]] = used[cb[1]] = 1; opps.push(cb);
+  }
+  const deck = [];
+  for (let c = 0; c < 52; c++) if (!used[c]) deck.push(c);
+  const need = 5 - board.length + (list ? 0 : 2 * nOpp);
+  for (let i = 0; i < need; i++) { const j = i + ((Math.random() * (deck.length - i)) | 0); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const full = board.concat(deck.slice(0, 5 - board.length));
+  let p = 5 - board.length;
+  if (!list) for (let k = 0; k < nOpp; k++, p += 2) opps.push([deck[p], deck[p + 1]]);
+  const hs = eval7(hero.concat(full));
+  let best = -1, ties = 0;
+  for (const o of opps) { const s = eval7(o.concat(full)); if (s > best) { best = s; ties = 0; } if (s === best) ties++; }
+  return [hs > best ? 1 : hs === best ? 1 / (ties + 1) : 0, hs];
+}
+// ENGINE END
+
+const CAT = ['高牌', '一对', '两对', '三条', '顺子', '同花', '葫芦', '四条', '同花顺'];
+const $ = id => document.getElementById(id);
+const DEF = { v: 'live', cfg: { sb: 1, bb: 2, stack: 200 }, table: { seats: Array.from({ length: 8 }, () => ({ t: 'unk' })), btn: 0, me: 0 }, presets: [null, null], cfg2: null, hero: [48, 44], board: [null, null, null, null, null], n: 1, r: 'rand', x: 20, pos: 'CO', pk: 'AJo', pot: 10, bet: 5, eq: '', outs: 9 };
+let S = { ...DEF };
+try { Object.assign(S, JSON.parse(localStorage.getItem('pk1') || '{}')); } catch (e) {}
+S.hero = (S.hero || []).concat([null, null]).slice(0, 2);
+S.board = (S.board || []).concat([null, null, null, null, null]).slice(0, 5);
+if (!RSET[S.pos]) S.pos = 'CO';
+S.table.me ??= 0;
+if (S.cfg.stack == null) S.cfg = { sb: S.cfg.sb, bb: S.cfg.bb, stack: S.cfg.buyin * S.cfg.bb };
+if (S.r !== 'rand' && S.r !== 'top' && !RSET[S.r]) S.r = 'rand';
+const save = () => { try { localStorage.setItem('pk1', JSON.stringify(S)); } catch (e) {} };
+let sel = 'h0', lastEq = null, run = 0;
+
+const cardHTML = c => c == null ? '<span>+</span>' : `<span class="r ${suitOf(c) % 3 ? 'red' : 'blk'}">${RK[rankOf(c)]}</span><span class="s ${suitOf(c) % 3 ? 'red' : 'blk'}">${SU[suitOf(c)]}</span>`;
+const known = () => S.hero.concat(S.board).filter(c => c != null);
+function firstEmpty() {
+  const i = S.hero.indexOf(null); if (i >= 0) return 'h' + i;
+  const j = S.board.indexOf(null); return j >= 0 ? 'b' + j : null;
+}
+function drawCards() {
+  const slot = (arr, p) => arr.map((c, i) => `<button class="cd ${c == null ? 'empty' : 'f'} ${sel === p + i ? 'sel' : ''}" data-slot="${p}${i}" aria-label="牌位">${cardHTML(c)}</button>`).join('');
+  $('hero').innerHTML = slot(S.hero, 'h');
+  $('board').innerHTML = slot(S.board, 'b');
+  const k = new Set(known());
+  let h = '';
+  for (let s = 0; s < 4; s++) for (let r = 12; r >= 0; r--) {
+    const c = r * 4 + s, col = s % 3 ? 'red' : 'blk';
+    h += `<button class="pc ${col}" data-c="${c}" ${k.has(c) ? 'disabled' : ''}>${RK[r]}<small>${SU[s]}</small></button>`;
+  }
+  $('picker').innerHTML = h;
+}
+function slotArr(id) { return id[0] === 'h' ? S.hero : S.board; }
+function oppList() {
+  if (S.r === 'rand') return null;
+  const set = S.r === 'top' ? topPct(S.x) : RSET[S.r], k = new Set(known()), list = [];
+  for (const key of set) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
+  return list;
+}
+function showRes(o) { $('res').innerHTML = o; }
+function simulate() {
+  const my = ++run, hero = S.hero, board = S.board.filter(c => c != null);
+  if (hero.includes(null)) { lastEq = null; return showRes('<div class="lab">胜率</div><div class="big">—</div><p class="note">先选好你的两张手牌。</p>'); }
+  if (board.length > 0 && board.length < 3) { return showRes('<div class="lab">胜率</div><div class="big">—</div><p class="note">公共牌要么不填，要么至少填翻牌的 3 张。</p>'); }
+  const list = oppList();
+  if (list && list.length < 1) return showRes('<p class="note">对手范围里的手牌都和已知牌冲突，换一个范围。</p>');
+  const N = 30000, used = new Uint8Array(52), cats = new Array(9).fill(0);
+  let n = 0, eq = 0, win = 0, tie = 0, fail = 0;
+  const step = () => {
+    if (my !== run) return;
+    for (let i = 0; i < 1500 && n < N; i++) {
+      const d = deal(hero, board, S.n, list, used);
+      if (!d) { if (++fail > 3000) break; continue; }
+      n++; eq += d[0]; if (d[0] === 1) win++; else if (d[0] > 0) tie++;
+      cats[Math.floor(d[1] / S20)]++;
+    }
+    if (!n) return showRes('<p class="note">按这个范围发不出足够的对手牌，减少对手人数或放宽范围。</p>');
+    lastEq = eq / n * 100;
+    const pct = v => (v / n * 100).toFixed(1) + '%';
+    const mx = Math.max(...cats);
+    const rng = S.r === 'rand' ? '任意两张' : S.r === 'top' ? `前 ${S.x}% 强牌` : `${S.r} 开池范围`;
+    showRes(`<div class="lab">对 ${S.n} 名对手（${rng}）的胜率</div>
+      <div class="big">${lastEq.toFixed(1)}%</div>
+      <div class="sub"><span class="lab">赢 <b>${pct(win)}</b></span><span class="lab">平分 <b>${pct(tie)}</b></span><span class="lab">模拟 <b>${n.toLocaleString()}</b> 次</span></div>
+      <div class="lab" style="margin-bottom:6px">摊牌时你的牌型</div>
+      <div class="bars">${cats.map((v, i) => v ? `<div class="bar"><span>${CAT[i]}</span><span class="track"><i style="width:${v / mx * 100}%"></i></span><span>${pct(v)}</span></div>` : '').join('')}</div>`);
+    if (n < N && fail <= 3000) setTimeout(step, 0);
+  };
+  step();
+}
+function drawOpts() {
+  $('opp-n').innerHTML = [1, 2, 3, 4, 5, 6, 7].map(i => `<button data-n="${i}" class="${S.n === i ? 'on' : ''}">${i}</button>`).join('');
+  $('opp-r').value = S.r;
+  $('top-f').style.display = S.r === 'top' ? '' : 'none';
+  $('top-x').value = S.x; $('top-v').textContent = S.x;
+}
+function refreshEq() { drawCards(); drawOpts(); simulate(); save(); }
+
+$('hero').parentNode.parentNode.addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]'); if (!b) return;
+  const id = b.dataset.slot, arr = slotArr(id), i = +id[1];
+  if (arr[i] != null) { arr[i] = null; sel = id; refreshEq(); } else { sel = id; drawCards(); }
+});
+$('picker').addEventListener('click', e => {
+  const b = e.target.closest('[data-c]'); if (!b || b.disabled) return;
+  if (!sel) sel = firstEmpty() || 'b4';
+  slotArr(sel)[+sel[1]] = +b.dataset.c;
+  sel = firstEmpty();
+  refreshEq();
+});
+$('b-rnd').addEventListener('click', () => {
+  S.hero = [null, null];
+  const k = new Set(known()), d = [];
+  for (let c = 0; c < 52; c++) if (!k.has(c)) d.push(c);
+  for (let i = 0; i < 2; i++) S.hero[i] = d.splice((Math.random() * d.length) | 0, 1)[0];
+  sel = firstEmpty(); refreshEq();
+});
+$('b-clrb').addEventListener('click', () => { S.board = [null, null, null, null, null]; sel = firstEmpty(); refreshEq(); });
+$('b-clra').addEventListener('click', () => { S.hero = [null, null]; S.board = [null, null, null, null, null]; sel = 'h0'; refreshEq(); });
+$('opp-n').addEventListener('click', e => { const b = e.target.closest('[data-n]'); if (b) { S.n = +b.dataset.n; refreshEq(); } });
+$('opp-r').addEventListener('change', e => { S.r = e.target.value; refreshEq(); });
+$('top-x').addEventListener('input', e => { S.x = +e.target.value; $('top-v').textContent = S.x; });
+$('top-x').addEventListener('change', () => refreshEq());
+
+// ranges view
+function drawRanges() {
+  const set = RSET[S.pos], RD = [...RK].reverse();
+  $('pos-seg').innerHTML = POS.map(p => `<button data-p="${p}" class="${S.pos === p ? 'on' : ''}">${p}</button>`).join('');
+  const c = setCombos(set);
+  $('rg-sum').textContent = `开池 ${(c / 1326 * 100).toFixed(1)}%（${c} 组）`;
+  let h = '';
+  for (let i = 0; i < 13; i++) for (let j = 0; j < 13; j++) {
+    const k = i === j ? RD[i] + RD[i] : i < j ? RD[i] + RD[j] + 's' : RD[j] + RD[i] + 'o';
+    h += `<button class="gc ${set.has(k) ? 'in' : ''} ${i === j ? 'pr' : ''} ${S.pk === k ? 'pk' : ''}" data-k="${k}">${k.slice(0, 2)}<span class="x">${k[2] || ''}</span></button>`;
+  }
+  $('grid').innerHTML = h;
+  const k = S.pk, yes = POS.filter(p => RSET[p].has(k));
+  const rank = BY_CHEN.indexOf(k) + 1;
+  $('info').innerHTML = `<div class="hand">${k}</div>
+    <p class="note">${nCombos(k)} 种组合，Chen 分 ${chen(k)}，在 169 类起手牌里排第 ${rank}</p>
+    <div class="lab">在这些位置开池加注</div>
+    <div class="pos">${POS.map(p => `<span class="${yes.includes(p) ? 'y' : ''}">${p}</span>`).join('')}</div>
+    <p>${yes.length ? `最早从 ${yes[0]} 开始可以开池，更靠前的位置弃牌。` : '七个位置的基线里都弃牌。'}</p>
+    <button class="btn" id="to-eq">拿这手牌去算胜率</button>`;
+}
+$('pos-seg').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { S.pos = b.dataset.p; drawRanges(); save(); } });
+$('grid').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { S.pk = b.dataset.k; drawRanges(); save(); } });
+$('info').addEventListener('click', e => {
+  if (e.target.id !== 'to-eq') return;
+  const k = new Set(S.board.filter(c => c != null)), cs = combosOf(S.pk).filter(cb => !k.has(cb[0]) && !k.has(cb[1]));
+  if (!cs.length) return;
+  S.hero = cs[(Math.random() * cs.length) | 0].slice(); sel = firstEmpty();
+  location.hash = 'equity';
+});
+
+// odds view
+function drawOdds() {
+  const P = +S.pot || 0, B = +S.bet || 0, E = S.eq === '' ? null : +S.eq;
+  const need = B > 0 ? B / (P + 2 * B) * 100 : 0;
+  let h = `<div class="lab">跟注至少需要的胜率</div><div class="big">${need.toFixed(1)}%</div>
+    <p class="note">你付 ${B} 去争 ${P + 2 * B} 的底池，赔率 ${(P + B).toFixed(1).replace(/\.0$/, '')} 比 ${B}。</p>`;
+  if (E != null && B > 0) {
+    const ev = E / 100 * (P + 2 * B) - B, ok = E >= need;
+    h += `<div class="verdict ${ok ? 'y' : 'n'}">${ok ? '跟注划算' : '弃牌'}</div>
+      <div class="kv"><div><span class="lab">你的胜率</span><b>${E.toFixed(1)}%</b></div><div><span class="lab">跟注期望值</span><b>${ev >= 0 ? '+' : ''}${ev.toFixed(2)}</b></div></div>
+      <p class="note">期望值按摊牌胜率算，没有计入之后几条街的下注。听牌时还要想清楚中牌后能多赢多少。</p>`;
+  } else h += '<p class="note">填上你的胜率，或者点“用胜率页的结果”，就能看到该跟还是该弃。</p>';
+  $('o-res').innerHTML = h;
+  $('o-tab').innerHTML = [[1 / 4, '1/4'], [1 / 3, '1/3'], [1 / 2, '1/2'], [2 / 3, '2/3'], [3 / 4, '3/4'], [1, '1 倍'], [1.5, '1.5 倍'], [2, '2 倍']]
+    .map(([f, l]) => `<tr><td>${l}</td><td>${(f / (1 + 2 * f) * 100).toFixed(1)}%</td><td>${(1 / (1 + f) * 100).toFixed(1)}%</td><td>${(f / (1 + f) * 100).toFixed(1)}%</td></tr>`).join('');
+  const o = S.outs;
+  $('outs-v').textContent = o;
+  $('outs-res').innerHTML = [
+    ['翻牌到转牌', o / 47], ['转牌到河牌', o / 46], ['翻牌看到河牌', 1 - (47 - o) * (46 - o) / (47 * 46)]
+  ].map(([l, p]) => `<div><span class="lab">${l}</span><b>${(p * 100).toFixed(1)}%</b></div>`).join('') +
+    `<div><span class="lab">“4 和 2 法则”估算</span><b>${Math.min(4 * o, 100)}% / ${2 * o}%</b></div>`;
+}
+for (const [id, key] of [['o-pot', 'pot'], ['o-bet', 'bet'], ['o-eq', 'eq']]) {
+  $(id).value = S[key];
+  $(id).addEventListener('input', e => { S[key] = e.target.value; drawOdds(); save(); });
+}
+$('o-use').addEventListener('click', () => {
+  if (lastEq == null) return;
+  S.eq = lastEq.toFixed(1); $('o-eq').value = S.eq; drawOdds(); save();
+});
+$('outs').value = S.outs;
+$('outs').addEventListener('input', e => { S.outs = +e.target.value; drawOdds(); save(); });
+
+// live view: every input is asked through the dialog, one question per step
+const PNAME = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'UTG+1', 'UTG']; // index = players still to act behind you preflop
+const RM = {}, R = s => RM[s] || (RM[s] = parseRange(s));
+const minus = (a, b) => new Set([...a].filter(k => !b.has(k)));
+const union = (...xs) => new Set(xs.flatMap(x => [...x]));
+const ch = x => String(Math.round(x * 100) / 100);
+const rkTxt = r => RK[r] === 'T' ? '10' : RK[r];
+const pctRank = k => { let n = 0; for (const x of BY_CHEN) { n += nCombos(x); if (x === k) break; } return n / 1326 * 100; };
+const PUSH = [0, 52, 38, 27, 21, 17, 14, 12]; // rough shove % at 10bb when folded to you, by players behind
+const SPEC = '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 86s+ 75s+ 64s+ 54s';
+const STREET = ['翻牌', '转牌', '河牌'];
+let L = S.live || null;
+if (L) L.active ||= [];
+const saveL = () => { S.live = L; save(); };
+const cardOf = (c, id) => c[id + 'r'] * 4 + c[id + 's'];
+const usedIn = (c, except) => { const u = new Set(c.base); for (const id of c.ids) if (id !== except && c[id + 'r'] != null) u.add(cardOf(c, id)); return u; };
+const count = (from, to, dis) => Array.from({ length: to - from + 1 }, (_, i) => ({ v: from + i, t: String(from + i), d: dis && dis(from + i) }));
+
+function cardSteps(id, label) {
+  return [
+    { key: id + 's', type: 'suit', title: `${label}：花色` },
+    { key: id + 'r', type: 'rank', title: `${label}：数字`, suit: c => c[id + 's'],
+      dis: c => { const u = usedIn(c, id), s = c[id + 's'], d = new Set(); for (let r = 0; r < 13; r++) if (u.has(r * 4 + s)) d.add(r); return d; } }
+  ];
+}
+// table map: seats are physical places, numbered clockwise (the order of action); you sit at table.me, the button at table.btn
+const TYPES = [{ v: 'aggro', t: '激进' }, { v: 'tight', t: '保守' }, { v: 'station', t: '跟注站' }, { v: 'normal', t: '正常' }, { v: 'unk', t: '不清楚' }];
+const TNAME = Object.fromEntries(TYPES.map(o => [o.v, o.t]));
+const PRE = n => ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'].slice(8 - n); // preflop order of action
+const T = () => S.table, nSeats = () => S.table.seats.length;
+const mod = (x, n) => (x % n + n) % n;
+const pIdx = (seat, btn = T().btn) => mod(seat - btn - 3, nSeats()); // preflop action index of a seat
+const posName = (seat, btn) => PRE(nSeats())[pIdx(seat, btn)];
+const myP = () => pIdx(T().me);
+const hb = () => nSeats() - 1 - myP(); // players acting after you preflop
+function seatMap(o = {}) {
+  const n = nSeats(), btn = T().btn, me = o.noMe ? -1 : T().me;
+  let h = '<div class="tbl"><div class="felt-oval"></div>';
+  for (let i = 0; i < n; i++) {
+    const a = Math.PI / 2 + i * 2 * Math.PI / n, t = T().seats[i].t, mine = i === me;
+    const chip = o.bare ? (mine ? '<span class="ty ty-me">你</span>' : '') : `<span class="ty ty-${mine ? 'me' : t}">${mine ? '你·' : ''}${TNAME[t]}</span>`;
+    h += `<button class="seat ${mine ? 'me' : ''} ${o.sel?.has(i) ? 'on' : ''} ${o.dim?.has(i) ? 'dim' : ''}" data-seat="${i}" style="left:${50 + 41 * Math.cos(a)}%;top:${50 + 38 * Math.sin(a)}%" ${o.enabled?.(i) ? '' : 'disabled'}>
+      ${o.bare ? '' : `<span class="ord">${pIdx(i, btn) + 1}</span>`}<b>${o.bare ? `座位 ${i + 1}` : posName(i, btn)}</b>${chip}${o.note?.(i) ?? ''}</button>`;
+  }
+  if (o.bare) return h + '</div>';
+  const a = Math.PI / 2 + btn * 2 * Math.PI / n;
+  return h + `<span class="dealer" style="left:${50 + 21 * Math.cos(a)}%;top:${50 + 16 * Math.sin(a)}%">D</span></div>`;
+}
+const MAP_TIP = '<p class="note">圆圈里的数字是翻前行动顺序，D 是庄位按钮。</p>';
+// table setup for a new game: your seat, the dealer, everyone's profile
+const SETUP_STEPS = [
+  { key: 'me', type: 'seats', bare: true, self: true, noMe: true, title: '点你自己的座位', sub: '座位按顺时针编号，顺时针也是行动方向。', can: () => true, set: (c, v) => { T().me = v; } },
+  { key: 'btn', type: 'seats', bare: true, self: true, title: '庄家（D）坐在哪', sub: '点拿着庄位按钮的人，可以是你自己。', can: () => true, set: (c, v) => { T().btn = v; } },
+  { key: 'types', type: 'types', title: '给每个人标形象', sub: '先点座位，再点下面的形象；标完一个会自动跳到下一个。没把握的就留“不清楚”。' }
+];
+const HAND_STEPS = [
+  ...cardSteps('h1', '第一张手牌'), ...cardSteps('h2', '第二张手牌')
+];
+function postSteps(st, ids) {
+  const names = st === 0 ? ['翻牌第一张', '翻牌第二张', '翻牌第三张'] : [STREET[st]];
+  return ids.flatMap((id, i) => cardSteps(id, names[i]));
+}
+
+// betting round: answers are 'f' (fold) or a number, the player's total chips in this round (equal to what he had in = check)
+const clone = o => JSON.parse(JSON.stringify(o));
+const sumBets = st => Object.values(st.bets).reduce((a, b) => a + b, 0);
+const potOf = st => st.pot0 + sumBets(st);
+const myIn = st => st.bets[T().me] || 0;
+const myAllIn = st => myIn(st) >= st.cap;
+function preRound(stack0) {
+  const n = nSeats(), btn = T().btn, bets = {};
+  bets[mod(btn + 1, n)] = S.cfg.sb; bets[mod(btn + 2, n)] = S.cfg.bb;
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 3 + p, n)), bets, max: S.cfg.bb, live: [...Array(n).keys()], acted: [], vol: [], allin: [], raises: 0, raiser: null, ptr: 0, pot0: 0, cap: stack0, log: [] };
+}
+function postRound(prev) {
+  const n = nSeats(), btn = T().btn;
+  return { order: Array.from({ length: n }, (_, p) => mod(btn + 1 + p, n)), bets: {}, max: 0, live: prev.live.slice(), acted: [], vol: [], allin: prev.allin.slice(), raises: 0, raiser: null, ptr: 0, pot0: potOf(prev), cap: prev.cap - myIn(prev), log: [] };
+}
+function rsNext(st) {
+  if (st.live.length < 2) return null;
+  const n = st.order.length;
+  for (let k = 0; k < n; k++) {
+    const j = (st.ptr + k) % n, s = st.order[j];
+    if (!st.live.includes(s) || st.allin.includes(s) || (s === T().me && myAllIn(st))) continue;
+    if (!st.acted.includes(s) || (st.bets[s] || 0) < st.max) { st.ptr = j; return s; }
+  }
+  return null;
+}
+function rsApply(st, s, a) {
+  const me = s === T().me, nm = me ? '你' : posName(s) + ' ', had = st.bets[s] || 0;
+  st.ptr = (st.order.indexOf(s) + 1) % st.order.length;
+  if (a === 'f') { st.live = st.live.filter(x => x !== s); st.log.push(`${nm}弃牌`); return; }
+  if (me) a = Math.min(a, st.cap);
+  st.bets[s] = a;
+  if (a > had) st.vol.push(s);
+  if (a > st.max) { st.log.push(`${nm}${st.max ? '加注到' : '下注'} ${ch(a)}`); st.raises++; st.raiser = s; st.max = a; st.acted = [s]; return; }
+  if (a < st.max && !me) st.allin.push(s);
+  st.log.push(a === had ? `${nm}过牌` : a < st.max ? `${nm}全下 ${ch(a)}` : `${nm}跟注 ${ch(a)}`);
+  st.acted.push(s);
+}
+// state after the first k answers of a flow; null if one of them is missing
+function replay(c, k) {
+  const st = c.mk();
+  for (let j = 0; j < k; j++) { if (!('a' + j in c)) return null; rsApply(st, rsNext(st), c['a' + j]); }
+  return st;
+}
+function play(c) { let k = 0; while ('a' + k in c) k++; return replay(c, k); }
+const actSlots = n => Array.from({ length: n }, (_, k) => ({ key: 'a' + k, type: 'act', k,
+  when: c => { const st = replay(c, k), s = st && rsNext(st); return s != null && (s !== T().me || (k === 0 && c.meFirst)); } }));
+
+function preflop(c) {
+  const k = keyOfCards(L.hole[0], L.hole[1]), bb = c.bb, bbs = c.stack / bb, b = c.behind, pos = PNAME[b];
+  const posted = c.posted, call = c.before > 0 ? c.call : bb - posted;
+  const why = [`${k} 大约排在所有起手牌的前 ${Math.max(1, pctRank(k)).toFixed(0)}%。你在 ${pos}，手里有 ${ch(c.stack)} 筹码。`];
+  const out = (act, amt, cls) => ({ act, amt, cls, why, need: c.before > 0 && call > 0 ? call / (c.pot + call) * 100 : null, title: `翻前 · ${pos} · ${k}` });
+  const fold = () => out('弃牌', null, 'fold'), shove = () => out('全下', c.stack, 'raise');
+  const raiseTo = x => x >= c.stack * .35 ? shove() : out('加注', x, 'raise');
+  if (c.before === 0) {
+    if (b === 0) { why.push('前面都弃牌了，你在大盲直接赢下盲注。'); return out('赢下盲注', null, 'check'); }
+    if (bbs <= 15) {
+      const x = Math.min(100, Math.max(5, PUSH[b] * (10 / bbs) ** .7));
+      why.push(`手里不到 ${ch(15 * bb)} 筹码时只全下或弃牌。前面没人入池，在 ${pos} 可以全下大约前 ${x.toFixed(0)}% 的手牌。`);
+      return topPct(x).has(k) ? shove() : fold();
+    }
+    const set = RSET[pos], size = b === 1 ? 3 : bbs < 30 ? 2.2 : 2.5;
+    why.push(`前面都弃牌了。${pos} 的开池范围约前 ${(setCombos(set) / 1326 * 100).toFixed(0)}%，${k} ${set.has(k) ? '在里面' : '不在里面'}。`);
+    if (!set.has(k)) return fold();
+    why.push(`开池加注到 ${ch(size * bb)} 筹码${b === 1 ? `，已下的小盲 ${ch(c.sb)} 算在里面，你再补 ${ch(size * bb - c.sb)}。小盲翻后最先行动，所以开大一点` : ''}。`);
+    return raiseTo(size * bb);
+  }
+  if (c.act === 'limp') {
+    const n = c.before;
+    if (b === 0) {
+      const v = R('99+ ATs+ KQs AQo+');
+      why.push(`${n} 人溜入，你在大盲可以免费看翻牌，只用强牌加注把底池做大。`);
+      if (!v.has(k)) return out('过牌', null, 'check');
+      return bbs <= 15 ? shove() : raiseTo((4 + n) * bb);
+    }
+    const iso = RSET[PNAME[Math.min(7, b + 2)]];
+    if (iso.has(k)) {
+      why.push(`前面 ${n} 人只是跟注，你的牌够强，加注把他们隔开。加注到的数是基础 ${ch(3 * bb)} 筹码，${n} 个溜入的人每人再加 ${ch(bb)}${b === 1 ? `，没有位置再多加 ${ch(bb)}` : ''}。`);
+      return bbs <= 15 ? shove() : raiseTo((3 + n + (b === 1 ? 1 : 0)) * bb);
+    }
+    if (R(SPEC).has(k) && bbs >= 40 && b <= 3) {
+      why.push('这手牌适合多人底池便宜看翻牌，中了三条、同花或顺子能赢大底池，所以跟着溜入。');
+      return out('跟注', call, 'call');
+    }
+    why.push(b > 3 ? '位置靠前，后面还有很多人，用投机牌溜入容易被加注挤出去。' : '这手牌加注不够强，溜入也很难赢大底池。');
+    return fold();
+  }
+  if (c.act === 'raise') {
+    const late = c.rtype === 'aggro' || (c.rpos === 'late' && c.rtype !== 'tight'), callers = c.before - 1, size = call + posted;
+    const v3 = R(late ? 'TT+ AJs+ KQs AQo+' : 'QQ+ AKs AKo');
+    const bl = callers === 0 && late ? R('A5s A4s') : new Set();
+    why.push(`${c.rname} 位置的玩家加注${callers ? `，另有 ${callers} 人跟注` : ''}。${c.rtype === 'aggro' ? '他是激进玩家，加注范围宽，按宽范围应对。' : c.rtype === 'tight' ? '他是保守玩家，加注范围窄，按紧范围应对。' : `按${late ? '靠后' : '靠前'}位置的加注范围应对。`}`);
+    if (bbs <= 20) {
+      why.push(`手里不到 ${ch(20 * bb)} 筹码，面对加注只全下或弃牌，不平跟。`);
+      return union(v3, R(bbs <= 12 ? '77+ ATs+ AJo+ KQs' : '99+ AJs+ AQo+')).has(k) ? shove() : fold();
+    }
+    if (v3.has(k) || bl.has(k)) {
+      const m = b <= 1 ? 4 : 3;
+      why.push(v3.has(k) ? `${k} 足够强，再加注（3bet）拿价值。` : `${k} 拿来做少量诈唬再加注：手里的 A 让对手少了很多大牌组合，被跟注也能成同花或顺子。`);
+      why.push(`${b <= 1 ? '没有位置' : '有位置'}，再加注到对方加注额的 ${m} 倍${callers ? '，每多一个跟注的人再加 1 倍' : ''}。`);
+      return raiseTo((m + callers) * size);
+    }
+    if (b === 1) { why.push('小盲翻后最先行动，面对加注只再加注或弃牌，不平跟。'); return fold(); }
+    let cs = R(late ? '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 87s 76s 65s ATo+ KJo+ QJo' : '22+ ATs+ KJs+ QJs JTs T9s 98s AQo+ KQo');
+    if (b === 0) cs = union(cs, R(late ? RANGES.BTN : '22+ A2s+ K9s+ Q9s+ J9s+ T8s+ 97s+ 86s+ 75s+ 65s 54s ATo+ KJo+ QJo'));
+    cs = minus(cs, v3);
+    if (callers) cs = new Set([...cs].filter(x => x[2] !== 'o' || R('AQo+ KQo').has(x)));
+    if (!cs.has(k)) { why.push(b === 0 ? '大盲跟注的价格便宜，但这手牌翻后太难打。' : '这手牌在跟注范围之外。'); return fold(); }
+    if (k[0] === k[1] && RK.indexOf(k[0]) <= 4 && c.stack < call * 15) {
+      why.push(`小对子跟注是为了中三条，需要手里筹码至少是跟注额的 15 倍，现在只有 ${ch(c.stack / call)} 倍。`);
+      return fold();
+    }
+    why.push(callers && (k[0] === k[1] || k[2] === 's') ? '多人底池里对子、同花这类牌中牌后能赢得多，适合跟注。' : `${k} 打得过对手的部分加注范围，又不够强去再加注，跟注看翻牌。`);
+    return out('跟注', call, 'call');
+  }
+  why.push(c.mine ? '你加注之后有人再加注（3bet），只用很强的牌继续。' : '前面已经有人加注又有人再加注，只用很强的牌继续。');
+  if (R('KK+').has(k)) return raiseTo(2.3 * (call + posted));
+  if (R('QQ AKs AKo').has(k)) return bbs <= 60 ? shove() : out('跟注', call, 'call');
+  if (R('JJ TT AQs').has(k) && call <= c.stack * .1 && b !== 1) { why.push('跟注价格不到筹码的一成，可以跟一次看翻牌。'); return out('跟注', call, 'call'); }
+  return fold();
+}
+
+function equity(hero, board, n, list, N = 20000) {
+  return new Promise(res => {
+    const used = new Uint8Array(52);
+    let i = 0, eq = 0, fail = 0;
+    const step = () => {
+      for (let j = 0; j < 2000 && i < N; j++) { const d = deal(hero, board, n, list, used); if (!d) { if (++fail > 3000) break; continue; } i++; eq += d[0]; }
+      if (i < N && fail <= 3000) setTimeout(step, 0); else res(i ? eq / i * 100 : 0);
+    };
+    step();
+  });
+}
+async function postflop(c) {
+  const hero = L.hole, board = L.board, n = c.opps, { pot, call, stack } = c, more = L.street < 3;
+  const k = new Set(hero.concat(board)), list = [];
+  for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
+  const E = await equity(hero, board, n, list);
+  const fair = 100 / (n + 1), strong = fair + (100 - fair) * .35, mid = fair + (100 - fair) * .1;
+  const cat = CAT[Math.floor(eval7(hero.concat(board)) / S20)];
+  const why = [`你现在是${cat}。假设对手拿着翻前前 35% 的手牌（看到翻牌的人通常比平均强），你对 ${n} 个对手的胜率约 ${E.toFixed(1)}%，${n + 1} 人平分是 ${fair.toFixed(0)}%。`];
+  const need = call > 0 ? call / (pot + call) * 100 : null;
+  const out = (act, amt, cls) => ({ act, amt, cls, why, eq: E, need, title: `${STREET[L.street - 1]} · ${n} 个对手 · 底池 ${ch(pot)}` });
+  const fold = () => out('弃牌', null, 'fold');
+  if (!call) {
+    const bet = x => x >= stack * .5 ? out('全下', stack, 'raise') : out('下注', x, 'raise');
+    if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。'); return bet(pot * 2 / 3); }
+    if (E >= mid && n <= 2) { why.push('略微领先，下底池 1/3 的小注拿薄价值，被加注就放弃。'); return bet(pot / 3); }
+    if (more && n === 1 && E >= fair * .7) { why.push('落后但还有改进机会，单挑时可以下底池 1/3 的小注半诈唬，也可以直接过牌。'); return bet(pot / 3); }
+    why.push(more ? '牌力不够领先，过牌免费看下一张。' : '河牌之后没有牌了，牌力不够就过牌。');
+    return out('过牌', null, 'check');
+  }
+  why.push(`跟注要付 ${ch(call)} 去争 ${ch(pot + call)}，至少需要 ${need.toFixed(1)}% 的胜率。主动下注的人手牌通常更强，这里多留 5 个百分点余量。`);
+  if (call >= stack) return E >= need + 5 ? out('跟注', stack, 'call') : fold();
+  if (E >= strong) {
+    why.push('牌力很强，加注到对方下注的 3 倍。');
+    return call * 3 >= stack * .4 ? out('全下', stack, 'raise') : out('加注', call * 3, 'raise');
+  }
+  if (E >= need + 5) return out('跟注', call, 'call');
+  if (more && E >= need - 8 && stack >= call * 10) {
+    why.push(`胜率差一点，但后面还有牌，手里筹码是跟注额的 ${ch(stack / call)} 倍，中牌后能多赢回来（隐含赔率），可以跟一次。`);
+    return out('跟注', call, 'call');
+  }
+  return fold();
+}
+
+const AMT = { 加注: '到 ', 下注: '', 跟注: '', 全下: '' };
+const advHTML = a => `<div class="lab">${a.title}</div>
+  <div class="act ${a.cls}">${a.act}${a.amt != null ? ` <span class="amt">${AMT[a.act]}${ch(a.amt)}</span> 筹码` : ''}</div>
+  ${a.why.length ? `<ul class="why">${a.why.map(w => `<li>${w}</li>`).join('')}</ul>` : ''}
+  ${a.extra || ''}
+  ${a.need != null ? `<p class="note">跟注至少需要 ${a.need.toFixed(1)}% 的胜率${a.eq != null ? `，你的估计胜率 ${a.eq.toFixed(1)}%` : ''}。</p>` : ''}`;
+const miniCard = c => `<span class="cd f">${cardHTML(c)}</span>`;
+function drawLive() {
+  $('l-fold').disabled = !L || L.over;
+  const nb = $('l-next');
+  nb.hidden = !L || L.over || !L.rs;
+  $('l-bluff').hidden = !L || L.over || L.street < 1;
+  if (L && L.rs && !L.over) nb.textContent = rsNext(clone(L.rs)) === T().me ? '我行动了，接着问' : `到${STREET[L.street]}了`;
+  $('l-cfgline').textContent = cfgLine();
+  const live = L && !L.over;
+  $('l-map').innerHTML = seatMap({ enabled: () => true, sel: live ? new Set(L.active) : null });
+  $('l-hand').hidden = !S.cfg2 || live;
+  $('l-redo').hidden = !S.cfg2;
+  $('l-maptip').textContent = `点座位可以改形象（包括你自己）。圆圈里的数字是翻前行动顺序，D 是庄位按钮${live ? '，亮框的是还在局里的对手' : ''}。`;
+  if (!L) { $('l-state').innerHTML = '<p>点“新开一局”，按对话框的提问输入手牌和桌面情况，就会给出建议。</p>'; $('l-log').innerHTML = '<p class="note">这里会按街列出这一局的建议。</p>'; return; }
+  $('l-state').innerHTML = `<div class="row"><span class="lab">手牌</span><div class="mini">${L.hole.map(miniCard).join('')}</div></div>
+    <div class="row"><span class="lab">公共牌</span><div class="mini">${L.board.length ? L.board.map(miniCard).join('') : '<span class="lab">还没发</span>'}</div></div>
+    <p class="lab">${L.pos} · 盲注 ${ch(L.sb ?? S.cfg.sb)}/${ch(L.bb)} · 底池 ${ch(L.pot ?? 0)} · 剩余筹码 ${ch(L.stack)}${L.over ? ' · 这一局已结束' : ''}</p>`;
+  $('l-log').innerHTML = `<h2>这一局的建议</h2><div class="log">${L.log.map(a => `<div class="entry">${advHTML(a)}</div>`).join('')}</div>`;
+}
+
+// dialog engine
+const dlg = $('dlg');
+let flow = null, cur = [], kp = null, acts = [];
+function runFlow(steps, ctx) {
+  return new Promise(res => { flow = { steps, ctx, hist: [], i: -1, res }; nextStep(); if (!dlg.open) dlg.showModal(); });
+}
+function nextStep() {
+  const f = flow;
+  let j = f.i + 1;
+  while (j < f.steps.length && f.steps[j].when && !f.steps[j].when(f.ctx)) j++;
+  if (j >= f.steps.length) { flow = null; f.ctx.steps = (f.ctx.base0 || 0) + f.hist.length + 1; return f.res(f.ctx); }
+  if (f.i >= 0) f.hist.push(f.i);
+  f.i = j; drawStep();
+}
+function back() { const f = flow; delete f.ctx[f.steps[f.i].key]; f.i = f.hist.pop(); drawStep(); }
+function drawStep() {
+  const f = flow, s = f.steps[f.i], c = f.ctx, was = c[s.key];
+  $('d-step').textContent = `第 ${(c.base0 || 0) + f.hist.length + 1} 步`;
+  $('d-title').textContent = typeof s.title === 'function' ? s.title(c) : s.title ?? '';
+  const sub = typeof s.sub === 'function' ? s.sub(c) : s.sub;
+  let h = (sub ? `<p class="note" style="margin:0 0 12px">${sub}</p>` : '') + (s.pre ? s.pre(c) : '');
+  kp = null;
+  if (s.type === 'suit') {
+    cur = [0, 1, 2, 3].map(v => ({ v }));
+    h += `<div class="og">${cur.map((o, i) => `<button class="ob pc2 suit ${o.v % 3 ? 'red' : 'blk'} ${was === o.v ? 'on' : ''}" data-i="${i}">${SU[o.v]}</button>`).join('')}</div>`;
+  } else if (s.type === 'rank') {
+    const d = s.dis(c), su = s.suit(c), col = su % 3 ? 'red' : 'blk';
+    cur = Array.from({ length: 13 }, (_, i) => ({ v: 12 - i }));
+    h += `<div class="og">${cur.map((o, i) => `<button class="ob pc2 ${col} ${was === o.v ? 'on' : ''}" data-i="${i}" ${d.has(o.v) ? 'disabled' : ''}>${rkTxt(o.v)}<small>${SU[su]}</small></button>`).join('')}</div>`;
+  } else if (s.type === 'pick') {
+    cur = s.opts(c);
+    const hl = was ?? s.def?.(c);
+    h += `<div class="og ${s.cols === 2 ? 'g2' : cur.length < 5 ? 'g1' : ''}">${cur.map((o, i) => `<button class="ob ${hl === o.v ? 'on' : ''}" data-i="${i}" ${o.d ? 'disabled' : ''}>${o.t}</button>`).join('')}</div>`;
+  } else if (s.type === 'seats') {
+    if (s.multi && !Array.isArray(was)) c[s.key] = s.init ? s.init(c) : [];
+    const en = i => (s.self || i !== T().me) && s.can(c, i), sel = new Set(s.multi ? c[s.key] : was != null ? [was] : []), dim = new Set();
+    for (let i = 0; i < nSeats(); i++) if (!en(i) && i !== T().me) dim.add(i);
+    h += seatMap({ bare: s.bare, noMe: s.noMe, enabled: en, sel, dim }) + (s.bare ? '' : MAP_TIP);
+    if (s.multi) {
+      const need = s.exact?.(c), okay = need != null ? sel.size === need : sel.size >= (s.min || 0);
+      h += `<button class="btn pri wide" data-a="seatok" ${okay ? '' : 'disabled'}>${sel.size ? `确定（选了 ${sel.size} 人）` : s.none || '确定'}</button>`;
+    }
+  } else if (s.type === 'types') {
+    c.tsel ??= T().me;
+    const cur1 = T().seats[c.tsel].t;
+    h += seatMap({ enabled: () => true, sel: new Set([c.tsel]) }) +
+      `<p class="lab" style="margin:8px 0">${c.tsel === T().me ? '你自己' : `${posName(c.tsel)} 位置的玩家`}是：</p>
+      <div class="og g5">${TYPES.map(o => `<button class="ob ${cur1 === o.v ? 'on' : ''}" data-ty="${o.v}">${o.t}</button>`).join('')}</div>
+      <button class="btn pri wide" data-a="seatok">形象标好了，开始发牌</button>`;
+  } else if (s.type === 'act') {
+    const st = replay(c, s.k), seat = rsNext(st), me = seat === T().me, had = st.bets[seat] || 0;
+    const cap = me ? st.cap : Infinity, callTo = Math.min(st.max, cap), hl = was ?? (me ? c.adv : undefined);
+    $('d-title').textContent = me ? '你做了什么' : `${posName(seat)}（座位 ${seat + 1}）做了什么`;
+    h += seatMap({ enabled: () => false, sel: new Set([seat]), dim: new Set([...Array(nSeats()).keys()].filter(i => !st.live.includes(i))), note: i => st.bets[i] ? `<span class="bt">${ch(st.bets[i])}</span>` : '' });
+    h += `<p class="actlog">底池 ${ch(potOf(st))}，这一轮最高下注 ${ch(st.max)}${had ? `，${me ? '你' : '他'}已经放了 ${ch(had)}` : ''}。${st.log.length ? `<br>这一轮：${st.log.join('，')}` : ''}</p>`;
+    cur = [{ v: 'f', t: '弃牌' }, had >= st.max ? { v: had, t: '过牌' } : { v: callTo, t: `${callTo < st.max ? '全下跟注' : '跟注'} ${ch(callTo)}` }];
+    h += `<div class="og g2 actb">${cur.map((o, i) => `<button class="ob ${hl === o.v ? 'on' : ''}" data-i="${i}">${o.t}</button>`).join('')}</div>
+      <p class="lab" style="margin:0 0 6px">${st.max ? '加注到多少' : '下注多少'}（这一轮${me ? '你' : '他'}一共放进去的筹码）</p>`;
+    const d = typeof hl === 'number' && hl > st.max ? hl : null;
+    kp = { buf: d == null ? '' : ch(d), fresh: true, min: st.max, cap };
+    h += `<div class="disp" id="d-disp"></div><div class="kp">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(x => `<button data-k="${x}">${x}</button>`).join('')}<button class="ok" data-k="ok" id="d-ok">确定</button></div>`;
+  } else {
+    const d = was ?? s.def?.(c);
+    kp = { buf: d == null ? '' : ch(d), fresh: true, zero: s.zero };
+    h += `<div class="disp" id="d-disp"></div><div class="kp">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', '⌫'].map(x => `<button data-k="${x}">${x}</button>`).join('')}<button class="ok" data-k="ok" id="d-ok">确定</button></div>`;
+  }
+  $('d-body').innerHTML = h;
+  $('d-foot').innerHTML = `<button class="btn" data-a="back" ${f.hist.length ? '' : 'disabled'}>上一步</button><button class="btn" data-a="cancel">取消</button>`;
+  if (kp) drawKp();
+}
+const kpVal = () => kp.buf === '' || kp.buf === '.' ? NaN : +kp.buf;
+function drawKp() {
+  const v = kpVal();
+  $('d-disp').textContent = kp.buf || '0';
+  $('d-disp').classList.toggle('pre', kp.fresh);
+  $('d-ok').disabled = !kpOk(v);
+}
+const kpOk = v => kp.min != null ? v > kp.min || (v > 0 && v >= kp.cap) : v > 0 || (kp.zero && v === 0);
+function key(x) {
+  if (x === 'ok') { const v = kpVal(); if (kpOk(v)) answer(kp.cap ? Math.min(v, kp.cap) : v); return; }
+  if (kp.fresh && x !== '⌫') kp.buf = '';
+  kp.fresh = false;
+  if (x === '⌫') kp.buf = kp.buf.slice(0, -1);
+  else if (x !== '.' || !kp.buf.includes('.')) kp.buf = (kp.buf + x).replace(/^0(\d)/, '$1').slice(0, 9);
+  drawKp();
+}
+function answer(v) { const s = flow.steps[flow.i]; flow.ctx[s.key] = v; s.set?.(flow.ctx, v); nextStep(); }
+let panelSeat = null;
+function seatTap(i) {
+  if (!flow) return panelSeat?.(i);
+  const s = flow.steps[flow.i];
+  if (s.type === 'types') { flow.ctx.tsel = i; return drawStep(); }
+  if (!s.multi) return answer(i);
+  const a = flow.ctx[s.key], j = a.indexOf(i);
+  if (j >= 0) a.splice(j, 1); else a.push(i);
+  drawStep();
+}
+function showPanel(step, html, list) {
+  acts = list; panelSeat = null;
+  $('d-step').textContent = step; $('d-title').textContent = '';
+  $('d-body').innerHTML = html;
+  $('d-foot').innerHTML = list.map((a, i) => `<button class="btn ${i ? '' : 'pri'}" data-r="${i}">${a.t}</button>`).join('');
+}
+function showAdvice(a) {
+  const list = [{ t: '我行动了，接着问', fn: continueHand }, { t: '已经弃牌', fn: foldHand }];
+  if (L.street >= 1) list.splice(1, 0, { t: '诈唬 / 抓鸡', fn: bluffHelp });
+  showPanel('建议', advHTML(a), list.concat({ t: '关闭', fn: () => dlg.close() }));
+}
+dlg.addEventListener('click', e => {
+  const t = e.target.closest('button');
+  if (!t || t.disabled) return;
+  if (t.id === 'd-x' || t.dataset.a === 'cancel') return dlg.close();
+  if (t.dataset.a === 'back') return back();
+  if (t.dataset.seat != null) return seatTap(+t.dataset.seat);
+  if (t.dataset.a === 'seatok') return nextStep();
+  if (t.dataset.ty) { const c = flow.ctx; T().seats[c.tsel].t = t.dataset.ty; c.tsel = mod(c.tsel + 1, nSeats()); save(); return drawStep(); }
+  if (t.dataset.i != null) return answer(cur[+t.dataset.i].v);
+  if (t.dataset.k) return key(t.dataset.k);
+  if (t.dataset.r != null) return acts[+t.dataset.r].fn();
+});
+dlg.addEventListener('close', () => { if (flow) { const f = flow; flow = null; f.res(null); } });
+
+const cfgText = p => `盲注 ${ch(p.sb)}/${ch(p.bb)}，筹码 ${ch(p.stack)}，${p.n} 人`;
+async function newHand() {
+  const pr = S.presets;
+  const c0 = await runFlow([
+    { key: 'pre', type: 'pick', title: '用哪个牌局设置', when: () => pr.some(Boolean),
+      opts: () => [...pr.map((p, i) => ({ v: i, t: p ? `设置 ${i + 1}：${cfgText(p)}` : `设置 ${i + 1}（还没保存）`, d: !p })), { v: 'new', t: '新的设置' }] },
+    { key: 'sb', type: 'num', title: '小盲注是多少', when: c => c.pre == null || c.pre === 'new', def: () => S.cfg.sb },
+    { key: 'bb', type: 'num', title: '大盲注是多少', when: c => c.pre == null || c.pre === 'new', def: () => S.cfg.bb },
+    { key: 'stack', type: 'num', title: '你现在手里有多少筹码', sub: '下盲注之前的筹码数。', when: c => c.pre == null || c.pre === 'new', def: () => S.cfg.stack },
+    { key: 'n', type: 'pick', title: '桌上几个人（包括你）', when: c => c.pre == null || c.pre === 'new', opts: () => count(3, 8), def: () => nSeats() },
+    { key: 'slot', type: 'pick', title: '要保存这个牌局设置吗', when: c => c.pre == null || c.pre === 'new',
+      sub: c => `${cfgText(c)}。保存后下次新开一局点一下就能用。`,
+      opts: () => [...pr.map((p, i) => ({ v: i, t: `保存为设置 ${i + 1}${p ? `（替换：${cfgText(p)}）` : ''}` })), { v: 'no', t: '不保存' }] }
+  ], {});
+  if (!c0) return;
+  const cfg = typeof c0.pre === 'number' ? pr[c0.pre] : { sb: c0.sb, bb: c0.bb, stack: c0.stack, n: c0.n };
+  if (typeof c0.slot === 'number') pr[c0.slot] = { ...cfg };
+  S.cfg = { sb: cfg.sb, bb: cfg.bb, stack: cfg.stack };
+  S.cfg2 = { ...cfg };
+  S.table = { seats: Array.from({ length: cfg.n }, () => ({ t: 'unk' })), btn: 0, me: 0 };
+  L = null; saveL(); drawLive();
+  playHand([...SETUP_STEPS], cfg.stack, c0.steps);
+}
+async function nextHand() {
+  const old = T().btn;
+  T().btn = mod(old + 1, nSeats());
+  const ok = await playHand([
+    { key: 'stack0', type: 'num', title: '你现在手里有多少筹码', sub: '这一手下盲注之前的筹码数。', def: () => L?.stack ?? S.cfg.stack },
+    { key: 'btn', type: 'seats', self: true, title: '庄家（D）现在在哪', sub: '庄位按钮已经按顺时针移了一位，图上 D 的位置对的话点它确认；不对就点正确的人。', can: () => true, set: (c, v) => { T().btn = v; } }
+  ], null, 0, { btn: T().btn });
+  if (!ok) { T().btn = old; drawLive(); }
+}
+async function redoHand() {
+  const s0 = L?.stack0 ?? S.cfg.stack;
+  await playHand([{ key: 'stack0', type: 'num', title: '你现在手里有多少筹码', sub: '重新输入这一手，桌子、庄家和形象都不变。', def: () => s0 }], null, 0);
+}
+async function playHand(pre, stack, base0, extra = {}) {
+  const c = await runFlow([...pre, ...HAND_STEPS, ...actSlots(40)], { base: [], ids: ['h1', 'h2'], base0, ...extra, mk() { return preRound(this.stack0 ?? stack); } });
+  if (!c) { save(); drawLive(); return false; }
+  const st = play(c);
+  L = { hole: [cardOf(c, 'h1'), cardOf(c, 'h2')], board: [], street: 0, sb: S.cfg.sb, bb: S.cfg.bb, stack0: st.cap, stack: st.cap - myIn(st), pot: potOf(st), pos: PRE(nSeats())[myP()], active: [], log: [], over: false };
+  save(); afterRound(st, c.steps);
+  return true;
+}
+// a flow ended: either it is your turn (advice), or the betting round is over
+function afterRound(st, base0 = 0) {
+  const me = T().me;
+  L.rs = st; L.active = st.live.filter(i => i !== me); L.pot = potOf(st); L.stack = st.cap - myIn(st);
+  saveL(); drawLive();
+  if (!st.live.includes(me)) return finish('已弃牌');
+  const nx = rsNext(clone(st));
+  if (nx === me) return advise(st);
+  if (st.live.length < 2) { L.stack += potOf(st); return finish(`对手都弃牌了，你赢下底池 ${ch(potOf(st))}`); }
+  if (L.street >= 3) return finish(`河牌下注结束，底池 ${ch(potOf(st))}，摊牌比大小`);
+  return nextStreet(base0);
+}
+const resume = () => rsNext(clone(L.rs)) === T().me ? continueHand() : afterRound(L.rs);
+function preCtx(st) {
+  const me = T().me, mine = myIn(st), others = st.live.filter(i => i !== me), inn = others.filter(i => st.vol.includes(i));
+  const c = { sb: S.cfg.sb, bb: S.cfg.bb, posted: mine, stack: st.cap - mine, call: st.max - mine, pot: potOf(st), behind: hb(), before: inn.length,
+    act: st.raises === 0 ? 'limp' : st.raises === 1 ? 'raise' : '3bet', mine: st.vol.includes(me) && mine > S.cfg.bb };
+  const r = st.raiser;
+  if (r != null && r !== me) { c.rpos = nSeats() - 1 - pIdx(r) >= 4 ? 'early' : 'late'; c.rtype = T().seats[r].t; c.rname = posName(r); }
+  return c;
+}
+async function advise(st) {
+  const mine = myIn(st), pot = potOf(st), call = st.max - mine, stack = st.cap - mine;
+  L.call = call;
+  let a;
+  if (L.street === 0) a = preflop(preCtx(st));
+  else { showPanel('计算中', '<p>正在模拟 20,000 次发牌…</p>', []); a = await postflop({ opps: st.live.length - 1, pot, call: Math.min(call, stack), stack }); }
+  // chips come in whole small blinds
+  if (a.amt != null && a.act !== '全下' && a.act !== '跟注') a.amt = Math.min(stack, Math.max(S.cfg.sb, Math.round(a.amt / S.cfg.sb) * S.cfg.sb));
+  a.extra = (a.extra || '') + `<p class="note">这一轮：${st.log.join('，') || '还没人行动'}。</p>`;
+  const amt = { 弃牌: 'f', 过牌: mine, 跟注: Math.min(st.max, st.cap), 全下: st.cap }[a.act] ?? a.amt;
+  L.adv = typeof amt === 'number' ? Math.min(amt, st.cap) : amt;
+  L.log.push(a); saveL(); drawLive(); showAdvice(a);
+}
+async function continueHand() {
+  const rs = L.rs;
+  const c = await runFlow(actSlots(40), { meFirst: true, adv: L.adv, mk: () => clone(rs) });
+  if (c) afterRound(play(c), c.steps);
+}
+async function nextStreet(base0 = 0) {
+  const st = L.street, ids = st === 0 ? ['b1', 'b2', 'b3'] : ['b' + (st + 3)], prev = L.rs;
+  const c = await runFlow([...postSteps(st, ids), ...actSlots(40)], { base: L.hole.concat(L.board), ids, base0, mk: () => postRound(prev) });
+  if (!c) return;
+  L.board.push(...ids.map(id => cardOf(c, id)));
+  L.street++;
+  afterRound(play(c), c.steps);
+}
+function finish(text) {
+  if (!L || L.over) return;
+  L.over = true; L.log.push({ title: '结束', act: text, cls: 'check', why: [], amt: null, need: null });
+  saveL(); dlg.close(); drawLive();
+}
+const foldHand = () => finish('已弃牌');
+$('l-new').addEventListener('click', newHand);
+$('l-hand').addEventListener('click', nextHand);
+$('l-fold').addEventListener('click', foldHand);
+$('l-next').addEventListener('click', resume);
+$('l-redo').addEventListener('click', redoHand);
+
+// bluff and bluff-catch helper: board texture, blockers, opponent type and price
+function texture(board, hole) {
+  const sc = [0, 0, 0, 0], rs = board.map(rankOf), u = new Set(rs);
+  for (const c of board) sc[suitOf(c)]++;
+  const maxS = Math.max(...sc), fs = sc.indexOf(maxS), top = Math.max(...rs), paired = u.size < rs.length;
+  if (u.has(12)) u.add(-1);
+  let run = 0; // most board ranks inside any five-rank window
+  for (let lo = -1; lo <= 8; lo++) { let n = 0; for (let r = lo; r < lo + 5; r++) n += u.has(r); run = Math.max(run, n); }
+  const river = board.length === 5;
+  // highest rank of the flush suit not on the board: holding it blocks the best flush
+  let nut = 12; while (board.includes(nut * 4 + fs)) nut--;
+  return {
+    flush: maxS >= 3, wet: maxS >= 2 && !river || run >= 3, paired, top, high: top >= 10,
+    missed: river && maxS === 2 && board.slice(0, 4).filter(c => suitOf(c) === fs).length === 2,
+    nutBlock: maxS >= 2 && hole.includes(nut * 4 + fs),
+    topBlock: hole.some(c => rankOf(c) === top),
+    bluffBlock: river && maxS === 2 && hole.some(c => suitOf(c) === fs) && !hole.includes(nut * 4 + fs)
+  };
+}
+const TYPE_B = [{ v: 'station', t: '跟注站：什么都跟，很少弃牌' }, { v: 'aggro', t: '激进：喜欢反击' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '紧弱：没大牌就弃' }, { v: 'unk', t: '不清楚' }];
+const TYPE_C = [{ v: 'station', t: '跟注站：被动，很少主动下注' }, { v: 'aggro', t: '激进：常常下注施压' }, { v: 'normal', t: '正常玩家' }, { v: 'tight', t: '很紧：下注基本就是有牌' }, { v: 'unk', t: '不清楚' }];
+const BLUFF_STEPS = [
+  { key: 'mode', type: 'pick', title: '你想问哪一种', opts: () => [{ v: 'bluff', t: '没人下注，我想诈唬' }, { v: 'catch', t: '对手下注了，我要不要抓鸡' }] },
+  { key: 'who', type: 'seats', title: '谁下的注', when: c => c.mode === 'catch' && L.active.length > 1, can: (c, i) => L.active.includes(i), sub: '点下注的那个人。' },
+  { key: 'type', type: 'pick', title: '对手是什么类型', sub: '牌桌图上还没标这个对手的形象。选完会记到他身上，下次不用再问。',
+    when: c => c.mode === 'bluff' ? !actTypes().length : (T().seats[bettor(c)]?.t ?? 'unk') === 'unk', opts: c => c.mode === 'bluff' ? TYPE_B : TYPE_C },
+  { key: 'pfr', type: 'pick', title: '你是翻前最后加注的人吗', when: c => c.mode === 'bluff', opts: () => [{ v: 1, t: '是' }, { v: 0, t: '不是' }] },
+  { key: 'pos', type: 'pick', title: '这条街谁先行动', when: c => c.mode === 'bluff', opts: () => [{ v: 'ip', t: '对手先行动，已经过牌给我' }, { v: 'oop', t: '我先行动' }] },
+  { key: 'line', type: 'pick', title: '对手前面几条街怎么打的', when: c => c.mode === 'bluff',
+    opts: () => [{ v: 'passive', t: '一直过牌' }, { v: 'call', t: '跟注过我的下注' }, { v: 'agg', t: '主动下注或加注过' }] },
+  { key: 'line', type: 'pick', title: '对手这一手怎么打的', when: c => c.mode === 'catch',
+    opts: () => [{ v: 'barrel', t: '每条街都在下注' }, { v: 'delay', t: '前面过牌，这条街突然下注' }, { v: 'probe', t: '前面跟注，这条街突然领先下注' }, { v: 'raise', t: '加注了我的下注' }] },
+  { key: 'pot', type: 'num', title: '对手下注前底池有多少', when: c => c.mode === 'catch', def: () => L.call ? L.pot - L.call : L.pot },
+  { key: 'bet', type: 'num', title: '你要跟多少', when: c => c.mode === 'catch', def: () => L.call || undefined },
+  { key: 'pot', type: 'num', title: '现在底池有多少', when: c => c.mode === 'bluff', def: () => L.pot },
+  { key: 'stack', type: 'num', title: '你手里还剩多少筹码', def: () => L.stack }
+];
+const actTypes = () => L.active.map(i => T().seats[i]?.t).filter(t => t && t !== 'unk');
+const bettor = c => c.who ?? L.active[0];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const pc = x => (x * 100).toFixed(0) + '%';
+async function bluffHelp() {
+  const c = await runFlow(BLUFF_STEPS, {});
+  if (!c) return;
+  c.opps = Math.max(1, L.active.length);
+  const save1 = i => { if (c.type && i != null && T().seats[i]) { T().seats[i].t = c.type; save(); } };
+  if (c.mode === 'bluff') { if (L.active.length === 1) save1(L.active[0]); c.type ??= ['station', 'normal', 'aggro', 'tight'].find(t => actTypes().includes(t)); }
+  else { const b = bettor(c); save1(b); c.type ??= T().seats[b]?.t ?? 'unk'; }
+  showPanel('计算中', '<p>正在估计你的牌力…</p>', []);
+  const tx = texture(L.board, L.hole), river = L.street === 3, n = c.mode === 'bluff' ? c.opps : 1;
+  const k = new Set(L.hole.concat(L.board)), list = [];
+  for (const key of topPct(35)) for (const cb of combosOf(key)) if (!k.has(cb[0]) && !k.has(cb[1])) list.push(cb);
+  const eq = await equity(L.hole, L.board, n, list) / 100;
+  const cat = CAT[Math.floor(eval7(L.hole.concat(L.board)) / S20)];
+  const a = c.mode === 'bluff' ? bluffAdvice(c, tx, eq, cat, river) : catchAdvice(c, tx, eq, cat, river);
+  L.log.push(a); saveL(); drawLive(); showAdvice(a);
+}
+function bluffAdvice(c, tx, eq, cat, river) {
+  const P = c.pot, why = [], st = STREET[L.street - 1];
+  let f0 = { station: .25, aggro: .38, normal: .45, tight: .6, unk: .42 }[c.type];
+  const adj = [];
+  if (c.pfr && !tx.wet && tx.high) { f0 += .08; adj.push('你是翻前加注者，牌面高张又干燥，对手很难相信你没有大牌'); }
+  if (tx.wet) { f0 -= .07; adj.push('牌面听牌多，对手手里有听牌或成牌的机会大，不容易弃'); }
+  if (c.line === 'passive') { f0 += .1; adj.push('对手一直过牌，手牌多半不强'); }
+  if (c.line === 'call') { f0 -= .05; adj.push('对手跟注过，手里通常有点东西'); }
+  if (c.line === 'agg') { f0 -= .15; adj.push('对手主动下注或加注过，范围偏强'); }
+  if (c.pos === 'ip') { f0 += .05; adj.push('对手已经过牌示弱，你又有位置'); }
+  if (tx.nutBlock) { f0 += .05; adj.push('你手里有最大同花那张牌，对手拿不到坚果同花'); }
+  if (tx.topBlock) { f0 += .03; adj.push('你有一张和牌面最大牌同点的牌，对手拿顶对的组合变少'); }
+  const real = river ? 1 : .8, sizes = [[1 / 3, '1/3 池'], [1 / 2, '半池'], [2 / 3, '2/3 池'], [1, '满池'], [1.5, '1.5 倍池']];
+  const rows = sizes.map(([s, t]) => {
+    const B = Math.min(P * s, c.stack), f1 = clamp(f0 + .12 * (s - .66), .05, .9), F = f1 ** c.opps;
+    const ev = F * P + (1 - F) * (river ? -B : (eq * (P + 2 * B) - B) * real);
+    return { t, B, need: B / (P + B), F, ev };
+  });
+  const best = rows.reduce((x, y) => y.ev > x.ev ? y : x), checkEv = eq * P * real;
+  why.push(`你现在是${cat}，对 ${c.opps} 个对手的胜率约 ${pc(eq)}。弃牌率按最难弃牌的对手（${TNAME[c.type]}）估计。${adj.length ? adj.join('。') + '。' : ''}`);
+  if (c.opps > 1) why.push(`有 ${c.opps} 个对手时要所有人都弃牌才算诈唬成功，成功率按每人弃牌率的 ${c.opps} 次方算，所以多人底池很少诈唬。`);
+  const extra = `<div class="scroll" style="margin-top:10px"><table><thead><tr><th>下注</th><th>筹码</th><th>需要弃牌</th><th>估计弃牌</th><th>期望</th></tr></thead><tbody>${rows.map(r => `<tr${r === best ? ' style="color:var(--brass)"' : ''}><td>${r.t}</td><td>${ch(r.B)}</td><td>${pc(r.need)}</td><td>${pc(r.F)}</td><td>${r.ev >= 0 ? '+' : ''}${ch(r.ev)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="note">需要弃牌 = 下注 ÷（底池 + 下注），对手弃牌比这个多，纯诈唬就赚钱。估计弃牌是按对手类型和牌面粗估的，${river ? '河牌没有后续牌，被跟注就输掉下注额' : '被跟注后还能靠胜率追牌，期望里已按 8 折计入'}。</p>`;
+  const out = (act, amt, cls) => ({ act, amt, cls, why, need: null, extra, title: `诈唬助手 · ${st} · 底池 ${ch(P)}` });
+  if (!river && eq >= .5) { why.push('你的牌本身就领先，下注算价值下注，不算诈唬，回到普通建议里按价值打。'); return out('不用诈唬', null, 'check'); }
+  if (best.ev > Math.max(0, checkEv)) {
+    why.push(`${best.t}的期望最高。${river ? '这是纯诈唬，' : '这是半诈唬，没弃牌也还有机会追到好牌，'}估计对手弃牌 ${pc(best.F)}，高于需要的 ${pc(best.need)}。`);
+    return best.B >= c.stack * .9 ? out('全下', c.stack, 'raise') : out('下注', best.B, 'raise');
+  }
+  why.push(checkEv > 0 && eq >= .25 ? `过牌摊牌的期望（约 ${ch(checkEv)}）比诈唬高，你的牌还有摊牌价值，别把它变成诈唬。` : `估计对手弃牌不够多，任何尺度的诈唬期望都不如过牌。`);
+  return out('过牌', null, 'check');
+}
+function catchAdvice(c, tx, eq, cat, river) {
+  const P = c.pot, B = c.bet, s = B / P, why = [], st = STREET[L.street - 1];
+  const need = B / (P + 2 * B);
+  let bl = s / (1 + 2 * s) * (river ? 1 : L.street === 2 ? 1.3 : 1.5);
+  const f = [];
+  const tf = { station: .5, aggro: 1.5, normal: .8, tight: .4, unk: .8 }[c.type];
+  bl *= tf;
+  f.push({ station: '跟注站很少主动诈唬', aggro: '激进玩家诈唬比理论值多', normal: '一般玩家在大注上的诈唬比理论值少', tight: '很紧的玩家下注基本是有牌', unk: '不了解对手时按一般玩家偏少诈唬处理' }[c.type]);
+  if (c.line === 'raise') { bl *= .55; f.push('加注的范围以价值牌为主'); }
+  if (c.line === 'delay') { bl *= 1.1; f.push('前面过牌突然下注，偶尔是放弃摊牌价值后的诈唬'); }
+  if (c.line === 'probe' && tx.missed) { bl *= 1.25; f.push('河牌同花没成，跟注过来的听牌没中时常用领先下注诈唬'); }
+  if (s > 1) { bl *= .85; f.push('超池下注在一般牌局里诈唬偏少'); }
+  if (tx.missed && c.line !== 'probe') { bl *= 1.15; f.push('同花听牌没中，对手手里有落空听牌的可能'); }
+  if (tx.nutBlock || tx.topBlock) { bl *= 1.15; f.push('你手里的牌挡掉了对手一部分大牌组合，剩下的里面诈唬占比更高'); }
+  if (tx.bluffBlock) { bl *= .85; f.push('你手里有落空同花那个花色的牌，挡掉了对手的部分诈唬组合'); }
+  if (L.opps > 1) { bl *= .7; f.push('后面还有别的玩家，下注面对多人时诈唬更少'); }
+  bl = clamp(bl, .02, .7);
+  const wb = eq >= .2 ? .95 : .6, wv = eq >= .55 ? .3 : eq >= .4 ? .15 : .05, win = bl * wb + (1 - bl) * wv;
+  why.push(`你现在是${cat}，对一般范围的胜率约 ${pc(eq)}。`);
+  why.push(`对手下注 ${ch(B)}，是底池的 ${pc(s)}。你跟 ${ch(B)} 去争 ${ch(P + 2 * B)}，至少要有 ${pc(need)} 的时候赢。`);
+  why.push(`估计对手这次下注里诈唬占 ${pc(bl)}：${f.join('，')}。`);
+  const extra = `<div class="kv"><div><span class="lab">需要赢的比例</span><b>${pc(need)}</b></div><div><span class="lab">估计你赢的比例</span><b>${pc(win)}</b></div><div><span class="lab">对手诈唬占比</span><b>${pc(bl)}</b></div><div><span class="lab">最低防守频率</span><b>${pc(1 / (1 + s))}</b></div></div>
+    <p class="note">估计你赢的比例 = 诈唬占比 × 你赢诈唬的机会 + 价值占比 × 你赢价值牌的机会。最低防守频率是指整体上你至少要用这么多比例的手牌继续，否则对手随便诈唬都赚钱。这一手跟不跟，看前两个数谁大。</p>`;
+  const out = (act, amt, cls) => ({ act, amt, cls, why, need: null, extra, title: `抓鸡助手 · ${st} · 对手下注 ${ch(B)}` });
+  if (eq >= .7) { why.push('你的牌强到可以赢很多价值牌，这不是抓鸡，按价值跟注或加注。'); return out('跟注', Math.min(B, c.stack), 'call'); }
+  if (win >= need) { why.push(`估计赢的比例 ${pc(win)} 不低于需要的 ${pc(need)}，跟注抓鸡。`); return out('跟注', Math.min(B, c.stack), 'call'); }
+  why.push(`估计赢的比例 ${pc(win)} 低于需要的 ${pc(need)}，这次放弃。`);
+  return out('弃牌', null, 'fold');
+}
+$('l-bluff').addEventListener('click', bluffHelp);
+
+// player profiles and player count
+async function editType(i, fromPanel) {
+  const c = await runFlow([{ key: 't', type: 'pick', title: i === T().me ? '你自己的形象' : `${posName(i)} 位置的玩家是什么类型`, opts: () => TYPES, def: () => T().seats[i].t }], {});
+  if (!c) return;
+  T().seats[i].t = c.t; save(); drawLive();
+  if (fromPanel) editPanel(); else dlg.close();
+}
+function editPanel() {
+  showPanel('玩家形象', `<p style="margin:0 0 8px">点一个座位改形象，改完点完成。</p>${seatMap({ enabled: () => true })}${MAP_TIP}`, [{ t: '完成', fn: () => dlg.close() }]);
+  panelSeat = i => editType(i, true);
+  if (!dlg.open) dlg.showModal();
+}
+async function changeSeats() {
+  const n0 = nSeats();
+  const c = await runFlow([
+    { key: 'n', type: 'pick', title: '现在桌上一共几个人（包括你）', opts: () => count(3, 8), def: () => n0 },
+    { key: 'gone', type: 'seats', multi: true, title: '谁离开了', when: c => c.n < n0, can: () => true, exact: c => n0 - c.n, sub: c => `点选离开的 ${n0 - c.n} 个人，再点确定。` }
+  ], {});
+  if (!c) return;
+  if (c.n !== n0) {
+    const t = T(), seats = t.seats;
+    seats.forEach((x, i) => { x.o = i; });
+    for (const i of (c.gone || []).slice().sort((a, b) => b - a)) seats.splice(i, 1);
+    for (let j = n0; j < c.n; j++) seats.push({ t: 'unk' });
+    const map = new Map(); seats.forEach((x, j) => { if (x.o != null) map.set(x.o, j); delete x.o; });
+    t.me = map.get(t.me); t.btn = map.get(t.btn) ?? mod(t.btn, seats.length);
+    if (L) L.active = L.active.map(i => map.get(i)).filter(i => i != null);
+    if (L?.rs) {
+      const r = L.rs, m = a => a.map(i => map.get(i)).filter(i => i != null), b = {};
+      for (const [k, v] of Object.entries(r.bets)) if (map.has(+k)) b[map.get(+k)] = v; else r.pot0 += v;
+      Object.assign(r, { bets: b, order: m(r.order), live: m(r.live), acted: m(r.acted), vol: m(r.vol), allin: m(r.allin), raiser: map.get(r.raiser) ?? null, ptr: 0 });
+    }
+    if (S.cfg2) S.cfg2.n = c.n;
+    save(); saveL(); drawLive();
+    const d = await runFlow([{ key: 'btn', type: 'seats', self: true, title: '庄家（D）现在在哪', sub: '人数变了，点拿着庄位按钮的人。新来的人排在最后，座位不对也不影响判断，形象可以下一步改。', can: () => true, set: (x, v) => { t.btn = v; } }], {});
+    if (!d) return;
+  }
+  save(); drawLive(); editPanel();
+}
+$('l-seats').addEventListener('click', changeSeats);
+$('l-map').addEventListener('click', e => { const b = e.target.closest('[data-seat]'); if (b && !b.disabled) editType(+b.dataset.seat, false); });
+
+const cfgLine = () => S.cfg2 ? `当前牌局：${cfgText(S.cfg2)}。“下一手”沿用这张桌子，“刷新一局”重新输入这一手，“新开一局”重新设置。` : '点“新开一局”开始设置牌局。';
+
+// tabs, routed on the hash
+function route() {
+  const v = ['live', 'equity', 'ranges', 'odds'].includes(location.hash.slice(1)) ? location.hash.slice(1) : S.v;
+  S.v = v; save();
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.v === v);
+  for (const s of document.querySelectorAll('.view')) s.classList.toggle('on', s.id === 'v-' + v);
+  if (v === 'equity') refreshEq(); else run++;
+  if (v === 'ranges') drawRanges();
+  if (v === 'odds') drawOdds();
+  if (v === 'live') drawLive();
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) location.hash = b.dataset.v; });
+addEventListener('hashchange', route);
+sel = firstEmpty();
+route();
+}
+</script>
+</body>
+</html>
