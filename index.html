@@ -1108,6 +1108,30 @@ async function postflop(c) {
       why.push(E >= fair ? `对${n === 1 ? '他' : '他们'}整个范围你领先，但${n === 1 ? '他' : '他们'}只会用较强的牌跟注，对这部分牌你的胜率${n === 1 ? '' : '最低'}只有 ${Ec.toFixed(0)}%，下注拿不到价值，过牌摊牌。` : '河牌这手牌有一点摊牌价值，下注时比你大的牌才跟，过牌摊牌更好。');
       return out('过牌', null, 'check');
     }
+    if (b2) {
+      // bomb pot: equity on each board alone; against several players 50% means you are favoured to take that board's half of the pot, heads-up 50% is only an even split, so it takes 80%
+      const eb = [];
+      for (const bd of [board, b2]) eb.push(await equityX(hero, [bd], R.map(r => r.list), 6000));
+      const hi = eb[0] >= eb[1] ? 0 : 1, half = eb[hi] >= (n === 1 ? 80 : 50), side = hi ? '下面' : '上面';
+      const ebText = `单看每块牌面，你在上面的胜率约 ${eb[0].toFixed(0)}%，下面约 ${eb[1].toFixed(0)}%。`;
+      if (n === 1) {
+        // heads-up he only calls with hands that hold up on at least one board, so a bet earns only when you lead on both
+        if (E >= strong) { why.push(`${ebText}单挑时两块牌面你都领先，下半池拿价值。`); return bet(pot / 2); }
+        why.push(`${ebText}单挑时对手跟注的牌一般在某块牌面上不输你${half ? `，你锁住${side}一半，他跟注多半是因为另一块牌面打得过你` : ''}，下注拿不到多少价值，过牌控制底池，等他下注再按赔率跟。`);
+        return out('过牌', null, 'check');
+      }
+      const big = E >= strong;
+      if (half) {
+        why.push(`${ebText}${side}牌面你对 ${n} 个对手都占优，基本能分走一半底池。多人底池里很多人在两块牌面上都有点东西（小对子、听牌），小注他们愿意跟，所以每条街都继续下${big ? '半池' : '底池 1/3 '}的小注把底池做大，不要过牌让大家免费看牌。被加注时要重新判断，炸弹局里加注的人常常在一块牌面上拿着坚果。`);
+        return bet(pot * (big ? 1 / 2 : 1 / 3));
+      }
+      if (E >= mid) {
+        why.push(`${ebText}哪块牌面都没锁住，但总胜率高过平分线（${E.toFixed(0)}% 对 ${fair.toFixed(0)}%），多人底池下底池 1/3 的小注拿薄价值，被加注就放弃。`);
+        return bet(pot / 3);
+      }
+      why.push(`${ebText}哪块牌面都不占优，多人底池里过牌，看下一张。`);
+      return out('过牌', null, 'check');
+    }
     if (E >= strong) { why.push('牌力领先很多，下注底池的 2/3 拿价值，也让听牌付出代价。被加注时要重新判断，对手加注的范围会强很多。'); return bet(pot * 2 / 3); }
     if (E >= mid && n <= 2) { why.push('略微领先，下底池 1/3 的小注拿薄价值，被加注就放弃。'); return bet(pot / 3); }
     if (b27 && n <= 2) { why.push('27o 诈唬成功也算赢牌，对手弃牌你就收喜钱，下半池诈唬。'); return bet(pot / 2); }
